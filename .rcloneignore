@@ -1,0 +1,28 @@
+# 🚫 RCLONE IGNORE — TV MAXX PRO
+# Arquivos desnecessários que NÃO devem ser sincronizados com a VPS
+
+# Ambiente virtual Python (cada SO tem o seu)
+.venv/
+
+# Arquivos compilados do Android Studio (pesados e inúteis na VPS)
+app/build/
+build/
+
+# Cache do Gradle
+.gradle/
+
+# Repositórios git temporários
+tmp/
+
+# Arquivos de IDE local
+.idea/
+app/.idea/
+.vscode/
+
+# Arquivos binários Windows-only
+*.exe
+*.dll
+*.pyd
+
+# Logs locais
+*.log

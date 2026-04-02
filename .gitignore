@@ -1,0 +1,14 @@
+.gradle/
+build/
+app/build/
+app/.idea/
+*.apk
+*.log
+local.properties
+.env
+.DS_Store
+*.hprof
+tmp/
+.vscode/
+.gradle/
+.idea/
