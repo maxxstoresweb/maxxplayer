@@ -5,6 +5,7 @@ Este diretório concentra a documentação técnica, especificações, auditoria
 ---
 
 ## 1. Visão Geral, Releases e Distribuição
+- [EVOLUCAO_FUNCIONALIDADES.md](EVOLUCAO_FUNCIONALIDADES.md) — Tudo o que o app faz e evolução detalhada das funcionalidades até Dez/2026
 - [CHANGELOG.md](CHANGELOG.md) — Histórico completo de mudanças e entregas do app
 - [ROADMAP.md](ROADMAP.md) — Prioridades técnicas e roadmap de evolução
 - [APK_DISTRIBUICAO.md](APK_DISTRIBUICAO.md) — Padrão oficial de splits ABI (`armeabi-v7a`, `arm64-v8a`, universal) e regras de envio

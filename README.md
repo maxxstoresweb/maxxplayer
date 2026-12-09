@@ -24,6 +24,7 @@
 ## Sumário
 
 - [Destaques e Recursos](#destaques-e-recursos)
+- [Tudo o que o App Faz (Funcionalidades & Evolução)](#tudo-o-que-o-app-faz-funcionalidades--evolução)
 - [Identidade Visual, Plataformas e Categorias](#identidade-visual-plataformas-e-categorias)
 - [Arquitetura do Projeto](#arquitetura-do-projeto)
 - [Motores de Reprodução (Multi-Player)](#motores-de-reprodução-multi-player)
@@ -42,6 +43,24 @@
 - **Catálogo Consolidado e Server-Driven:** Motor próprio em `engine/` que consolida fontes Xtream, Stalker, TMDB e API MaxxControl, com cache local em **Room** (`schemas 12..20`).
 - **Multi-Perfis e Controle Parental:** Seleção e gerenciamento de perfis (`profiles/`), área infantil (`kids/`) e área adulta protegida por sessão/PIN (`adult/`).
 - **Observabilidade e Telemetria:** Rastreamento de performance, interceptor de API, captura de contexto de erro (`core/monitoring/`) e sincronização em background via **WorkManager**.
+
+---
+
+## Tudo o que o App Faz (Funcionalidades & Evolução)
+
+> Veja o detalhamento completo em [`docs/EVOLUCAO_FUNCIONALIDADES.md`](docs/EVOLUCAO_FUNCIONALIDADES.md).
+
+- **HUD CinemaCore Unificado nos 4 Motores:** Controles unificados em ExoPlayer, LibVLC, IjkPlayer e SystemPlayer, com seek rápido por setas D-Pad e seleção de faixas de áudio/legenda.
+- **HUD de Volume Customizado (`CinemaCoreVolumeHud`):** Interceptação global das teclas de volume do controle remoto com overlay visual próprio em todo o app.
+- **Próximo Episódio (Pop-up 15s) & Auto-Play:** Card CinemaCore automático nos últimos segundos do episódio, com toggle de Auto-Play configurável em `SettingsScreen`.
+- **DetailsScreen Nível Streaming Premium:**
+  - Preview ao vivo via `SharedExoPlayer` sincronizado com os segundos exatos do botão **Continuar** (expansão fluida para tela cheia).
+  - Reprodução de **Trailers do YouTube** integrada (`YouTubePlayerScreen` / `YouTubePreviewPlayer`).
+  - Botão **Avaliar** (*Gostei / Não Gostei* + tags rápidas) ao lado de Favoritar.
+  - **Elenco clicável**, agrupamento por **Saga / Coleção**, botão **Reiniciar do início** e barra/indicação visual de episódio assistido.
+- **SmartCatálogo Multi-Servidor & TMDB:** Ingestão serial de múltiplos servidores autorizados (Xtream, Stalker), consolidação **Obra × Fonte** no Room e reaproveitamento sob demanda de metadados e logos oficiais do TMDB.
+- **Busca Global Estilo HBO Max:** `SearchScreen` padronizada com busca unificada em filmes, séries, canais e plataformas.
+- **Live TV, Esportes, Plataformas, Kids & Adulto:** Grade de canais ao vivo com EPG, central de esportes, hub de plataformas, área infantil dedicada e área adulta protegida por PIN/sessão.
 
 ---
 
