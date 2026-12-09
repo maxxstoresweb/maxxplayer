@@ -243,6 +243,7 @@ Configurados em [`app/build.gradle.kts`](app/build.gradle.kts):
 Toda a documentação técnica do projeto está indexada em [`docs/README.md`](docs/README.md):
 
 - [`docs/README.md`](docs/README.md) — Índice completo (Arquitetura, Auditorias Web × Android, Especificações)
+- [`docs/GUIA_ACOES_BOTOES_E_VERSOES.md`](docs/GUIA_ACOES_BOTOES_E_VERSOES.md) — Guia de cada botão/ação por tela e histórico por versão (`v1.3.0` → `v2.1.11`)
 - [`docs/TELAS_E_MODULOS_DETALHADOS.md`](docs/TELAS_E_MODULOS_DETALHADOS.md) — Mapa completo das 40+ rotas e todas as telas do app
 - [`docs/EVOLUCAO_FUNCIONALIDADES.md`](docs/EVOLUCAO_FUNCIONALIDADES.md) — Tudo o que o app faz e evolução até Dez/2026
 - [`docs/SYNC_DIFF_v1.3.0_to_v2.1.11.md`](docs/SYNC_DIFF_v1.3.0_to_v2.1.11.md) — Relatório de evolução `v1.3.0` → `v2.1.11`
