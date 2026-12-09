@@ -957,12 +957,22 @@ fun DetailsScreenContent(
                         }
 
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(actionScrollState),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val isResumeMode = !isTmdbOnly && (savedHistory != null || activeEpisodeResume != null)
+                        val resumePos = if (isSeries) activeEpisodeResume?.first?.position ?: 0L else savedHistory?.position ?: 0L
+                        val currentTargetUrl = if (isSeries) {
+                            currentTargetItem.streamUrl ?: activeVariant?.streamUrl
+                        } else {
+                            activeVariant?.streamUrl ?: currentTargetItem.streamUrl
+                        }
+                        val currentEffectiveItem = if (!currentTargetUrl.isNullOrBlank()) {
+                            currentTargetItem.copy(streamUrl = currentTargetUrl)
+                        } else currentTargetItem
+
+                        // 1. BOTÃO PRINCIPAL FIXO À ESQUERDA (CONTINUAR / TELA CHEIA / INDISPONÍVEL)
                         if (isTmdbOnly) {
                             DetailActionButton(
                                 text = "INDISPONÍVEL",
@@ -992,8 +1002,6 @@ fun DetailsScreenContent(
                                 } else emptyList()
                             }
 
-                            val isResumeMode = savedHistory != null || activeEpisodeResume != null
-                            val resumePos = if (isSeries) activeEpisodeResume?.first?.position ?: 0L else savedHistory?.position ?: 0L
                             val displayResumePos = if (sharedExoPlayer != null && livePreviewPosMs > 0L) {
                                 livePreviewPosMs
                             } else {
@@ -1019,19 +1027,10 @@ fun DetailsScreenContent(
                                 isDisabled = false,
                                 badges = primaryBadges,
                                 onClick = {
-                                    val effectiveUrl = if (isSeries) {
-                                        currentTargetItem.streamUrl ?: activeVariant?.streamUrl
-                                    } else {
-                                        activeVariant?.streamUrl ?: currentTargetItem.streamUrl
-                                    }
-                                    val effectiveItem = if (!effectiveUrl.isNullOrBlank()) {
-                                        currentTargetItem.copy(streamUrl = effectiveUrl)
-                                    } else currentTargetItem
-
                                     if (sharedExoPlayer != null) {
                                         val currentMediaUri = sharedExoPlayer.currentMediaItem?.localConfiguration?.uri?.toString()
-                                        if (!effectiveUrl.isNullOrBlank() && currentMediaUri != effectiveUrl) {
-                                            sharedExoPlayer.setMediaItem(androidx.media3.common.MediaItem.fromUri(effectiveUrl))
+                                        if (!currentTargetUrl.isNullOrBlank() && currentMediaUri != currentTargetUrl) {
+                                            sharedExoPlayer.setMediaItem(androidx.media3.common.MediaItem.fromUri(currentTargetUrl))
                                             if (resumePos > 0L) {
                                                 sharedExoPlayer.seekTo(resumePos)
                                             }
@@ -1049,12 +1048,21 @@ fun DetailsScreenContent(
                                         }
                                         isFullscreenVideo = true
                                     } else {
-                                        triggerPlayWithTransition(effectiveItem, resumePos, null)
+                                        triggerPlayWithTransition(currentEffectiveItem, resumePos, null)
                                     }
                                 },
                                 modifier = primaryButtonFocusModifier
                             )
+                        }
 
+                        // 2. CARROSSEL ROLÁVEL COM OS DEMAIS BOTÕES À DIREITA
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .horizontalScroll(actionScrollState),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             if (isResumeMode) {
                                 DetailActionButton(
                                     text = "REINICIAR",
@@ -1062,20 +1070,11 @@ fun DetailsScreenContent(
                                     isContinue = false,
                                     isDisabled = false,
                                     onClick = {
-                                        val effectiveUrl = if (isSeries) {
-                                            currentTargetItem.streamUrl ?: activeVariant?.streamUrl
-                                        } else {
-                                            activeVariant?.streamUrl ?: currentTargetItem.streamUrl
-                                        }
-                                        val effectiveItem = if (!effectiveUrl.isNullOrBlank()) {
-                                            currentTargetItem.copy(streamUrl = effectiveUrl)
-                                        } else currentTargetItem
-
                                         if (isSeries && activeEpisodeResume != null) {
                                             onToggleEpisodeWatched(
                                                 activeEpisodeResume.first.id,
-                                                effectiveItem.title ?: item.title,
-                                                effectiveItem.posterUrl,
+                                                currentEffectiveItem.title ?: item.title,
+                                                currentEffectiveItem.posterUrl,
                                                 false
                                             )
                                         } else {
@@ -1083,10 +1082,10 @@ fun DetailsScreenContent(
                                         }
 
                                         if (sharedExoPlayer != null) {
-                                            if (!effectiveUrl.isNullOrBlank()) {
+                                            if (!currentTargetUrl.isNullOrBlank()) {
                                                 val currentMediaUri = sharedExoPlayer.currentMediaItem?.localConfiguration?.uri?.toString()
-                                                if (currentMediaUri != effectiveUrl) {
-                                                    sharedExoPlayer.setMediaItem(androidx.media3.common.MediaItem.fromUri(effectiveUrl))
+                                                if (currentMediaUri != currentTargetUrl) {
+                                                    sharedExoPlayer.setMediaItem(androidx.media3.common.MediaItem.fromUri(currentTargetUrl))
                                                     sharedExoPlayer.prepare()
                                                 }
                                             }
@@ -1096,7 +1095,7 @@ fun DetailsScreenContent(
                                             sharedExoPlayer.play()
                                             isFullscreenVideo = true
                                         } else {
-                                            triggerPlayWithTransition(effectiveItem, 0L, null)
+                                            triggerPlayWithTransition(currentEffectiveItem, 0L, null)
                                         }
                                     },
                                     modifier = Modifier
@@ -1110,7 +1109,6 @@ fun DetailsScreenContent(
                                         .focusProperties { down = targetDownFocus }
                                 )
                             }
-                        }
 
                         if (!trailerVideoId.isNullOrBlank()) {
                             DetailActionButton(
@@ -1291,6 +1289,7 @@ fun DetailsScreenContent(
                                 }
                                 .focusProperties { down = targetDownFocus }
                         )
+                        } // fim do carrossel de ações
                     }
                 }
 
