@@ -215,6 +215,8 @@ Configurados em [`app/build.gradle.kts`](app/build.gradle.kts):
 - `mplayer-v<versão>-PARA_WAYDROID-x86_64.apk`
 - `mplayer-v<versão>-PARA_UNIVERSAL_ARM.apk`
 
+> **Download dos APKs:** Os instaladores oficiais ficam disponíveis na aba **[Releases](https://github.com/maxxstoresweb/maxxplayer/releases)** do repositório (publicados automaticamente via workflow `Android Release APK` ao criar uma tag `v*`).
+
 > **Auto-incremento de Sprint:** Tasks `assemble*` e `bundle*` incrementam automaticamente `sprint.version` em [`sprint.properties`](sprint.properties).
 
 ---
