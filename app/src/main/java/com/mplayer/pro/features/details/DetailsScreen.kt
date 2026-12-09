@@ -189,6 +189,8 @@ fun DetailsScreen(
     val selectedGenre by viewModel.selectedGenre.collectAsState()
     val genreCatalogItems by viewModel.genreCatalogItems.collectAsState()
     val isLoadingGenreItems by viewModel.isLoadingGenreItems.collectAsState()
+    val extraVideos by viewModel.extraVideos.collectAsState()
+    val isWatchlist by viewModel.isWatchlist.collectAsState()
 
     // MS-IDENTITY séries: wrapper (método pequeno) seta o holder antes de compor o
     // Content — mantém o corpo de DetailsScreenContent no layout do baseline.
@@ -255,6 +257,9 @@ fun DetailsScreen(
         onClearPlaybackHistory = viewModel::clearPlaybackHistory,
         onToggleEpisodeWatched = viewModel::toggleEpisodeWatched,
         onMarkSeasonWatched = viewModel::markSeasonWatched,
+        extraVideos = extraVideos,
+        isWatchlist = isWatchlist,
+        onWatchlistToggle = viewModel::toggleWatchlist,
     )
 }
 
@@ -343,7 +348,10 @@ fun DetailsScreenContent(
     onDismissGenre: () -> Unit = {},
     onClearPlaybackHistory: (String) -> Unit = {},
     onToggleEpisodeWatched: (String, String, String?, Boolean) -> Unit = { _, _, _, _ -> },
-    onMarkSeasonWatched: (List<Triple<String, String, String?>>, Boolean) -> Unit = { _, _ -> }
+    onMarkSeasonWatched: (List<Triple<String, String, String?>>, Boolean) -> Unit = { _, _ -> },
+    extraVideos: List<com.mplayer.pro.network.api.TmdbVideo> = emptyList(),
+    isWatchlist: Boolean = false,
+    onWatchlistToggle: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -359,6 +367,8 @@ fun DetailsScreenContent(
     var showSourcesSelector by remember { mutableStateOf(false) }
     var showFeedbackDialog by remember { mutableStateOf(false) }
     var showTechnicalSheet by remember { mutableStateOf(false) }
+    var showExtrasDialog by remember { mutableStateOf(false) }
+    var isPreviewMuted by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val actionScrollState = rememberScrollState()
@@ -476,8 +486,11 @@ fun DetailsScreenContent(
     val playerActionFocusRequester = remember { FocusRequester() }
     val sourcesActionFocusRequester = remember { FocusRequester() }
     val favoriteActionFocusRequester = remember { FocusRequester() }
+    val watchlistActionFocusRequester = remember { FocusRequester() }
     val rateActionFocusRequester = remember { FocusRequester() }
     val sheetActionFocusRequester = remember { FocusRequester() }
+    val extrasActionFocusRequester = remember { FocusRequester() }
+    val previewMuteFocusRequester = remember { FocusRequester() }
     val seasonRowFocus = remember { FocusRequester() }
     val episodeRowFocus = remember { FocusRequester() }
     val collectionRowFocus = remember { FocusRequester() }
@@ -1118,6 +1131,49 @@ fun DetailsScreenContent(
                             )
                         }
 
+                        if (extraVideos.size > 1) {
+                            DetailActionButton(
+                                text = "EXTRAS",
+                                pillText = extraVideos.size.toString(),
+                                icon = Icons.Default.PlayCircle,
+                                isContinue = false,
+                                isDisabled = false,
+                                onClick = { showExtrasDialog = true },
+                                modifier = Modifier
+                                    .focusRequester(extrasActionFocusRequester)
+                                    .onFocusChanged {
+                                        if (it.isFocused) {
+                                            lastFocusedActionRequester = extrasActionFocusRequester
+                                            focusState = null
+                                        }
+                                    }
+                                    .focusProperties { down = targetDownFocus }
+                            )
+                        }
+
+                        if (sharedExoPlayer != null) {
+                            DetailActionButton(
+                                text = if (isPreviewMuted) "MUDO" else "SOM",
+                                icon = if (isPreviewMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                                isContinue = !isPreviewMuted,
+                                isDisabled = false,
+                                onClick = {
+                                    val nextMuted = !isPreviewMuted
+                                    isPreviewMuted = nextMuted
+                                    sharedExoPlayer.volume = if (nextMuted) 0f else 1f
+                                },
+                                modifier = Modifier
+                                    .focusRequester(previewMuteFocusRequester)
+                                    .onFocusChanged {
+                                        if (it.isFocused) {
+                                            lastFocusedActionRequester = previewMuteFocusRequester
+                                            focusState = null
+                                        }
+                                    }
+                                    .focusProperties { down = targetDownFocus }
+                            )
+                        }
+
                         DetailActionButton(
                             text = "MUDAR PLAYER",
                             icon = Icons.Default.Settings,
@@ -1166,6 +1222,23 @@ fun DetailsScreenContent(
                                 .onFocusChanged {
                                     if (it.isFocused) {
                                         lastFocusedActionRequester = favoriteActionFocusRequester
+                                        focusState = null
+                                    }
+                                }
+                                .focusProperties { down = targetDownFocus }
+                        )
+
+                        DetailActionButton(
+                            text = if (isWatchlist) "NA LISTA" else "QUERO VER",
+                            icon = if (isWatchlist) Icons.Default.Check else Icons.Default.Add,
+                            isContinue = isWatchlist,
+                            isDisabled = false,
+                            onClick = onWatchlistToggle,
+                            modifier = Modifier
+                                .focusRequester(watchlistActionFocusRequester)
+                                .onFocusChanged {
+                                    if (it.isFocused) {
+                                        lastFocusedActionRequester = watchlistActionFocusRequester
                                         focusState = null
                                     }
                                 }
@@ -1282,8 +1355,21 @@ fun DetailsScreenContent(
                                                 } else false
                                             }
                                     ) {
+                                        val seasonNumStr = (s.season_number ?: (i + 1)).toString()
+                                        val seasonEps = episodesMap[seasonNumStr].orEmpty()
+                                        val seasonWatchedCount = remember(seasonEps, episodesHistory) {
+                                            if (seasonEps.isEmpty()) 0
+                                            else seasonEps.indices.count { idx ->
+                                                (epHelper.getEpisodeProgressView(seasonEps[idx], idx)?.progress ?: 0) >= 95
+                                            }
+                                        }
+                                        val seasonTitle = if (seasonEps.isNotEmpty() && seasonWatchedCount > 0) {
+                                            "Temporada ${s.season_number ?: i + 1} · $seasonWatchedCount/${seasonEps.size}"
+                                        } else {
+                                            "Temporada ${s.season_number ?: i + 1}"
+                                        }
                                         Text(
-                                            "Temporada ${s.season_number ?: i + 1}",
+                                            seasonTitle,
                                             color = when {
                                                 seasonFocused -> Color.Black
                                                 active -> accentColor()
@@ -1328,6 +1414,12 @@ fun DetailsScreenContent(
                 }
                 item {
                     Spacer(Modifier.height(12.dp))
+                    val firstUnwatchedIndex = remember(selectedEpisodes, episodesHistory) {
+                        selectedEpisodes.indexOfFirst { ep ->
+                            val idx = selectedEpisodes.indexOf(ep)
+                            (epHelper.getEpisodeProgressView(ep, idx)?.progress ?: 0) < 95
+                        }
+                    }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         itemsIndexed(selectedEpisodes) { index, ep ->
                             val episodeItem = epHelper.buildEpisodePlaybackItem(ep, index)
@@ -1335,6 +1427,7 @@ fun DetailsScreenContent(
                             val progressPercent = progressView?.progress ?: 0
                             val isWatched = progressPercent >= 95
                             val isResumeEpisode = !isWatched && activeEpisodeResume?.third?.id == ep.id
+                            val isNextUp = !isWatched && !isResumeEpisode && index == firstUnwatchedIndex
                             EpisodeLandscapeCard(
                                 episode = ep,
                                 focused = false,
@@ -1345,6 +1438,7 @@ fun DetailsScreenContent(
                                 codeText = epHelper.getEpisodeCode(ep),
                                 progressPercent = progressPercent,
                                 isResume = isResumeEpisode,
+                                isNextUp = isNextUp,
                                 onClick = {
                                     val resumePos = if (isResumeEpisode) activeEpisodeResume?.first?.position ?: 0L else 0L
                                     onPlayClick(episodeItem, resumePos, null)
@@ -1876,6 +1970,21 @@ fun DetailsScreenContent(
                     onSimilarSelect(catalogItem)
                 },
                 onDismiss = onDismissGenre
+            )
+        }
+
+        if (showExtrasDialog) {
+            ExtraVideosDialog(
+                title = item.title,
+                videos = extraVideos,
+                onVideoClick = { video ->
+                    showExtrasDialog = false
+                    onTrailerClick(video.key, "${item.title} • ${video.name}")
+                },
+                onDismiss = {
+                    showExtrasDialog = false
+                    runCatching { extrasActionFocusRequester.requestFocus() }
+                }
             )
         }
 
@@ -3087,6 +3196,7 @@ fun EpisodeLandscapeCard(
     onFocusedChanged: (Boolean, IntOffset, IntOffset) -> Unit = { _, _, _ -> },
     progressPercent: Int = 0,
     isResume: Boolean = false,
+    isNextUp: Boolean = false,
     title: String? = null,
     poster: String? = null,
     meta: String? = null,
@@ -3181,6 +3291,22 @@ fun EpisodeLandscapeCard(
                     ) {
                         Text(
                             "CONTINUAR ASSISTINDO",
+                            color = Color.White,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                } else if (isNextUp) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(bottom = 8.dp, end = 8.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color(0xFF0D6EFD).copy(alpha = 0.90f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            "PRÓXIMO",
                             color = Color.White,
                             fontSize = 8.sp,
                             fontWeight = FontWeight.Black
@@ -3372,23 +3498,75 @@ fun ActorCard(
 // ============================================================
 @Composable
 private fun PlayerSelectorDialog(onDismiss: () -> Unit, onSelect: (String) -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF101010),
-        title = { Text("SELECIONAR PLAYER", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
-        text = {
-            Column {
-                Text("Escolha outro motor se o filme estiver sem áudio ou travando.", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
-                Spacer(Modifier.height(16.dp))
-                listOf("ExoPlayer", "LibVLC", "IjkPlayer", "System Player").forEach { engine ->
-                    TextButton(onClick = { onSelect(engine) }) {
-                        Text(engine, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    }
+    val firstFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(80)
+        runCatching { firstFocus.requestFocus() }
+    }
+
+    val engines = listOf(
+        "ExoPlayer" to "Padrão Android TV • Mais rápido e estável",
+        "LibVLC" to "Alta compatibilidade • Áudio AC3/DTS/MKV",
+        "IjkPlayer" to "Alternativo FFmpeg • Streams pesados",
+        "System Player" to "Motor nativo da TV Box"
+    )
+
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            color = Color(0xFF0E1118),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+            modifier = Modifier
+                .widthIn(min = 460.dp, max = 620.dp)
+                .padding(8.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(24.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "MUDAR PLAYER • MOTOR DE REPRODUÇÃO",
+                    color = accentColor(),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.6.sp
+                )
+                Text(
+                    text = "Escolha outro motor se o conteúdo estiver sem áudio ou travando:",
+                    color = Color.White.copy(alpha = 0.78f),
+                    fontSize = 14.sp
+                )
+
+                engines.forEachIndexed { idx, (engine, desc) ->
+                    DetailActionButton(
+                        text = engine.uppercase(),
+                        subtitle = desc,
+                        icon = Icons.Default.PlayCircle,
+                        isContinue = idx == 0,
+                        onClick = { onSelect(engine) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (idx == 0) Modifier.focusRequester(firstFocus) else Modifier)
+                    )
+                }
+
+                Spacer(Modifier.height(4.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    DetailActionButton(
+                        text = "FECHAR",
+                        isContinue = false,
+                        onClick = onDismiss
+                    )
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = accentColor()) } }
-    )
+        }
+    }
 }
 
 @Composable
@@ -3397,34 +3575,77 @@ private fun SourcesSelectorDialog(
     onDismiss: () -> Unit,
     onSelectServer: (Int) -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF101010),
-        title = { Text("SERVIDORES DE ORIGEM", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
-        text = {
-            Column {
-                if (servers.size <= 1) {
-                    Text("Nenhum outro servidor físico disponível para esta obra.", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
-                } else {
-                    Text("Selecione o servidor físico de origem da mídia:", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+    val firstFocus = remember { FocusRequester() }
+    val closeFocus = remember { FocusRequester() }
+    LaunchedEffect(servers.size) {
+        kotlinx.coroutines.delay(80)
+        runCatching {
+            if (servers.isNotEmpty()) firstFocus.requestFocus() else closeFocus.requestFocus()
+        }
+    }
+
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            color = Color(0xFF0E1118),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+            modifier = Modifier
+                .widthIn(min = 460.dp, max = 620.dp)
+                .padding(8.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(24.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "+ FONTES • SERVIDORES DE ORIGEM",
+                    color = accentColor(),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.6.sp
+                )
+                Text(
+                    text = if (servers.size <= 1) {
+                        "Nenhum outro servidor físico disponível para esta obra."
+                    } else {
+                        "Escolha o servidor físico de origem para esta mídia:"
+                    },
+                    color = Color.White.copy(alpha = 0.78f),
+                    fontSize = 14.sp
+                )
+
+                servers.forEachIndexed { idx, s ->
+                    DetailActionButton(
+                        text = s.label.ifBlank { "Servidor ${s.serverId}" }.uppercase(),
+                        subtitle = "${s.streamCount} variante(s) de qualidade",
+                        pillText = if (s.isCurrent) "ATIVO" else null,
+                        icon = if (s.isCurrent) Icons.Default.Check else Icons.Default.CloudQueue,
+                        isContinue = s.isCurrent,
+                        onClick = { if (!s.isCurrent) onSelectServer(s.serverId) else onDismiss() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (idx == 0) Modifier.focusRequester(firstFocus) else Modifier)
+                    )
                 }
-                Spacer(Modifier.height(12.dp))
-                servers.forEach { s ->
-                    TextButton(onClick = { if (!s.isCurrent) onSelectServer(s.serverId) }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (s.isCurrent) "●" else "○", color = accentColor(), fontSize = 14.sp)
-                            Spacer(Modifier.width(8.dp))
-                            Column {
-                                Text(s.label.ifBlank { "Servidor ${s.serverId}" }, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                Text("${s.streamCount} variante(s) de qualidade", color = Color.White.copy(alpha = 0.62f), fontSize = 12.sp)
-                            }
-                        }
-                    }
+
+                Spacer(Modifier.height(4.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    DetailActionButton(
+                        text = "FECHAR",
+                        isContinue = false,
+                        onClick = onDismiss,
+                        modifier = Modifier.focusRequester(closeFocus)
+                    )
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Fechar", color = accentColor()) } }
-    )
+        }
+    }
 }
 
 // ============================================================
@@ -4172,6 +4393,14 @@ private fun TechnicalSheetDialog(
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold
                 )
+                richMetadata?.tagline?.takeIf { it.isNotBlank() }?.let { tag ->
+                    Text(
+                        text = "\"$tag\"",
+                        color = accentColor().copy(alpha = 0.92f),
+                        fontSize = 13.sp,
+                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
+                    )
+                }
                 Text(
                     text = item.description?.takeIf { it.isNotBlank() } ?: "Nenhuma sinopse disponível.",
                     color = Color.White.copy(alpha = 0.85f),
@@ -4183,8 +4412,12 @@ private fun TechnicalSheetDialog(
                     val infoRows = buildList {
                         add("Nota TMDB" to ratingText)
                         item.year?.takeIf { it.isNotBlank() }?.let { add("Ano" to it) }
+                        richMetadata?.statusText?.takeIf { it.isNotBlank() }?.let { add("Status" to it) }
                         richMetadata?.ageRating?.takeIf { it.isNotBlank() }?.let { add("Classificação" to it) }
                         richMetadata?.runtimeText?.takeIf { it.isNotBlank() }?.let { add("Duração" to it) }
+                        richMetadata?.totalEpisodes?.let { add("Episódios" to "$it episódios") }
+                        richMetadata?.budgetText?.takeIf { it.isNotBlank() }?.let { add("Orçamento" to it) }
+                        richMetadata?.revenueText?.takeIf { it.isNotBlank() }?.let { add("Bilheteria" to it) }
                         if (!richMetadata?.directors.isNullOrEmpty()) {
                             add((if (item.type == ContentType.SERIES) "Criadores" else "Direção") to richMetadata!!.directors.joinToString(", "))
                         }
@@ -4430,6 +4663,85 @@ private fun GenreCatalogDialog(
                         isContinue = true,
                         onClick = onDismiss,
                         modifier = Modifier.focusRequester(closeFocus)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExtraVideosDialog(
+    title: String,
+    videos: List<com.mplayer.pro.network.api.TmdbVideo>,
+    onVideoClick: (com.mplayer.pro.network.api.TmdbVideo) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val firstFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(80)
+        runCatching { firstFocus.requestFocus() }
+    }
+
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            color = Color(0xFF0E1118),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+            modifier = Modifier
+                .widthIn(min = 480.dp, max = 660.dp)
+                .padding(8.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(24.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "EXTRAS & TRAILERS",
+                    color = accentColor(),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.4.sp
+                )
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                videos.take(8).forEachIndexed { idx, video ->
+                    val typeLabel = when (video.type) {
+                        "Trailer" -> "TRAILER"
+                        "Teaser" -> "TEASER"
+                        "Behind the Scenes" -> "BASTIDORES"
+                        "Clip" -> "CENA"
+                        else -> video.type.uppercase()
+                    }
+                    DetailActionButton(
+                        text = video.name,
+                        subtitle = typeLabel,
+                        icon = Icons.Default.PlayCircle,
+                        isContinue = idx == 0,
+                        onClick = { onVideoClick(video) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (idx == 0) Modifier.focusRequester(firstFocus) else Modifier)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    DetailActionButton(
+                        text = "FECHAR",
+                        isContinue = false,
+                        onClick = onDismiss
                     )
                 }
             }

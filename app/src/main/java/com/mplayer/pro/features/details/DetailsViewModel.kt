@@ -166,6 +166,12 @@ class DetailsViewModel : ViewModel(), DIAware {
     private val _isLoadingGenreItems = MutableStateFlow(false)
     val isLoadingGenreItems: StateFlow<Boolean> = _isLoadingGenreItems
 
+    private val _extraVideos = MutableStateFlow<List<com.mplayer.pro.network.api.TmdbVideo>>(emptyList())
+    val extraVideos: StateFlow<List<com.mplayer.pro.network.api.TmdbVideo>> = _extraVideos
+
+    private val _isWatchlist = MutableStateFlow(false)
+    val isWatchlist: StateFlow<Boolean> = _isWatchlist
+
     private val tmdbImgBase = "https://image.tmdb.org/t/p"
 
     private var historyJob: kotlinx.coroutines.Job? = null
@@ -297,6 +303,7 @@ class DetailsViewModel : ViewModel(), DIAware {
             val profileId = com.mplayer.pro.core.utils.SessionManager.getEffectiveProfileId()
             _isFavorite.value = favoritesRepository.isFavorite(profileId, itemId)
             loadUserFeedback(profileId, itemId)
+            loadWatchlistState(profileId, itemId)
         }
         viewModelScope.launch(Dispatchers.IO) {
             _isLoading.value = true
@@ -1273,6 +1280,8 @@ class DetailsViewModel : ViewModel(), DIAware {
 
     private fun loadRichMetadataAndCollectionAsync(tmdbId: String, isMovie: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
+            val videos = runCatching { tmdb.getAllVideos(tmdbId, isMovie) }.getOrDefault(emptyList())
+            _extraVideos.value = videos
             val meta = runCatching { tmdb.getRichMetadata(tmdbId, isMovie) }.getOrNull() ?: return@launch
             _richMetadata.value = meta
 
@@ -1404,6 +1413,28 @@ class DetailsViewModel : ViewModel(), DIAware {
 
     fun closeGenreModal() {
         _selectedGenre.value = null
+    }
+
+    private fun loadWatchlistState(profileId: Int, itemId: String) {
+        runCatching {
+            val prefs = com.mplayer.pro.MaxxApplication.instance
+                .getSharedPreferences("maxx_user_watchlist", android.content.Context.MODE_PRIVATE)
+            _isWatchlist.value = prefs.getBoolean(feedbackKey(profileId, itemId), false)
+        }
+    }
+
+    fun toggleWatchlist() {
+        val current = _item.value ?: return
+        val next = !_isWatchlist.value
+        _isWatchlist.value = next
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val profileId = com.mplayer.pro.core.utils.SessionManager.getEffectiveProfileId()
+                val prefs = com.mplayer.pro.MaxxApplication.instance
+                    .getSharedPreferences("maxx_user_watchlist", android.content.Context.MODE_PRIVATE)
+                prefs.edit().putBoolean(feedbackKey(profileId, current.id), next).apply()
+            }
+        }
     }
 
     fun clearPlaybackHistory(itemId: String) {

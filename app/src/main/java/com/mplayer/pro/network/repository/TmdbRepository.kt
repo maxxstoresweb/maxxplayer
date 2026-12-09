@@ -844,6 +844,29 @@ class TmdbRepository(
         val collectionId = colObj?.optInt("id", 0)?.takeIf { it > 0 }
         val collectionName = colObj?.optString("name")?.takeIf { it.isNotBlank() }
 
+        val tagline = json.optString("tagline").takeIf { it.isNotBlank() && it != "null" }
+        val rawStatus = json.optString("status").takeIf { it.isNotBlank() && it != "null" }
+        val statusText = when (rawStatus) {
+            "Returning Series" -> "Em exibição"
+            "Ended" -> "Finalizada"
+            "Canceled" -> "Cancelada"
+            "In Production" -> "Em produção"
+            "Planned" -> "Planejada"
+            "Released" -> "Lançado"
+            else -> rawStatus
+        }
+        val totalEpisodes = if (!isMovie) json.optInt("number_of_episodes", 0).takeIf { it > 0 } else null
+        fun formatUsd(amount: Long): String? {
+            if (amount <= 0L) return null
+            return when {
+                amount >= 1_000_000_000L -> String.format(java.util.Locale.US, "US$ %.2f bi", amount / 1_000_000_000.0)
+                amount >= 1_000_000L -> String.format(java.util.Locale.US, "US$ %.0f mi", amount / 1_000_000.0)
+                else -> "US$ $amount"
+            }
+        }
+        val budgetText = if (isMovie) formatUsd(json.optLong("budget", 0L)) else null
+        val revenueText = if (isMovie) formatUsd(json.optLong("revenue", 0L)) else null
+
         TmdbRichMetadata(
             genres = genres,
             ageRating = ageRating,
@@ -852,8 +875,42 @@ class TmdbRepository(
             studios = studios.distinct(),
             countries = countries.distinct(),
             collectionId = collectionId,
-            collectionName = collectionName
+            collectionName = collectionName,
+            tagline = tagline,
+            statusText = statusText,
+            totalEpisodes = totalEpisodes,
+            budgetText = budgetText,
+            revenueText = revenueText
         ).also { richMetadataCache[key] = it }
+    }
+
+    private val videosCache = java.util.concurrent.ConcurrentHashMap<String, List<TmdbVideo>>()
+
+    suspend fun getAllVideos(tmdbId: String, isMovie: Boolean): List<TmdbVideo> = withContext(Dispatchers.IO) {
+        val id = tmdbId.toIntOrNull() ?: return@withContext emptyList()
+        val key = "${if (isMovie) "m" else "t"}_$id"
+        videosCache[key]?.let { return@withContext it }
+
+        val collected = mutableListOf<TmdbVideo>()
+        val seenKeys = HashSet<String>()
+        for (lang in listOf("pt-BR", "en-US")) {
+            val res = runCatching {
+                if (isMovie) api.getMovieVideos(id, apiKey, language = lang)
+                else api.getTvVideos(id, apiKey, language = lang)
+            }.getOrNull()?.results.orEmpty()
+            for (v in res) {
+                if (v.site.equals("YouTube", ignoreCase = true) && v.key.isNotBlank() && seenKeys.add(v.key)) {
+                    collected.add(v)
+                }
+            }
+            if (collected.size >= 4) break
+        }
+        val sorted = collected.sortedWith(
+            compareByDescending<TmdbVideo> { it.type.equals("Trailer", ignoreCase = true) }
+                .thenByDescending { it.official }
+        )
+        videosCache[key] = sorted
+        sorted
     }
 
     suspend fun getCollectionParts(collectionId: Int): List<TmdbCollectionPart> = withContext(Dispatchers.IO) {
@@ -934,7 +991,12 @@ data class TmdbRichMetadata(
     val studios: List<String>,
     val countries: List<String>,
     val collectionId: Int?,
-    val collectionName: String?
+    val collectionName: String?,
+    val tagline: String? = null,
+    val statusText: String? = null,
+    val totalEpisodes: Int? = null,
+    val budgetText: String? = null,
+    val revenueText: String? = null
 )
 
 data class TmdbCollectionPart(
