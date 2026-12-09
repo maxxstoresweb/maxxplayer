@@ -40,7 +40,10 @@ Este diretório concentra a documentação técnica, especificações, auditoria
 - [reversa-coding-adultos-entrega-v2.md](reversa-coding-adultos-entrega-v2.md) — Relatório de entrega v2
 - [reversa-coding-adultos-refinamento-entrega.md](reversa-coding-adultos-refinamento-entrega.md) — Refinamento da entrega
 
-## 5. Diários Técnicos e Registro de Bugs (Reversa)
+## 5. Diários Técnicos, Agentes e Registro de Bugs (Reversa)
+- [AGENTES_E_ENTREGAS.md](AGENTES_E_ENTREGAS.md) — Mapa completo dos 24+ agentes, papéis e entregas no projeto
 - [Diários Técnicos (.reversa/technical-diary/)](../.reversa/technical-diary/INDEX.md) — Histórico cronológico diário das execuções e alterações feitas pelos agentes
+- [Memórias dos Agentes (.reversa/agent-memory/)](../.reversa/agent-memory/) — Registros detalhados de cada agente especialista
+- [Relatórios (.reversa/reports/)](../.reversa/reports/) — Relatórios consolidados de inspeção e entregas
 - [Registro de Bugs (_reversa_bugs/)](../_reversa_bugs/README.md) — Triagem, classificação e rastreabilidade `SPEC ↔ CODE ↔ TEST ↔ BUG`
-- [Sincronização em Tempo Real (scripts/sync_diaries_and_bugs.sh)](../scripts/sync_diaries_and_bugs.sh) — Script para sincronizar diários e bugs automaticamente para o Git (`--watch`)
+- [Sincronização em Tempo Real (scripts/sync_diaries_and_bugs.sh)](../scripts/sync_diaries_and_bugs.sh) — Script para sincronizar diários, memórias e bugs automaticamente para o Git (`--watch`)

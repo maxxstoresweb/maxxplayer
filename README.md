@@ -250,7 +250,10 @@ Toda a documentação técnica do projeto está indexada em [`docs/README.md`](d
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — Roadmap e prioridades
 - [`docs/APK_DISTRIBUICAO.md`](docs/APK_DISTRIBUICAO.md) — Regras de distribuição dos APKs por arquitetura
 - [`AGENTS.md`](AGENTS.md) — Regras operacionais de agentes e fluxo Reversa
+- [`docs/AGENTES_E_ENTREGAS.md`](docs/AGENTES_E_ENTREGAS.md) — O que cada agente fez (mapa completo de entregas e memórias)
 - [`.reversa/technical-diary/`](.reversa/technical-diary/INDEX.md) — Diários técnicos dos agentes
+- [`.reversa/agent-memory/`](.reversa/agent-memory/) — Memórias detalhadas de trabalho dos 24+ agentes
+- [`.reversa/reports/`](.reversa/reports/) — Relatórios consolidados
 - [`_reversa_bugs/`](_reversa_bugs/README.md) — Registro e rastreabilidade de bugs
 - [`scripts/sync_diaries_and_bugs.sh`](scripts/sync_diaries_and_bugs.sh) — Sincronização em tempo real de diários e bugs (`--watch`) para o repositório Git
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — Padrão de commits, testes e contribuição
