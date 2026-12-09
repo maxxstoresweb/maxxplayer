@@ -32,6 +32,7 @@
 ## Sumário
 
 - [Destaques e Recursos](#destaques-e-recursos)
+- [Galeria de Telas Reais](#galeria-de-telas-reais)
 - [Tudo o que o App Faz (Funcionalidades & Evolução)](#tudo-o-que-o-app-faz-funcionalidades--evolução)
 - [Identidade Visual, Plataformas e Categorias](#identidade-visual-plataformas-e-categorias)
 - [Arquitetura do Projeto](#arquitetura-do-projeto)
@@ -51,6 +52,20 @@
 - **Catálogo Consolidado e Server-Driven:** Motor próprio em `engine/` que consolida fontes Xtream, Stalker, TMDB e API MaxxControl, com cache local em **Room** (`schemas 12..20`).
 - **Multi-Perfis e Controle Parental:** Seleção e gerenciamento de perfis (`profiles/`), área infantil (`kids/`) e área adulta protegida por sessão/PIN (`adult/`).
 - **Observabilidade e Telemetria:** Rastreamento de performance, interceptor de API, captura de contexto de erro (`core/monitoring/`) e sincronização em background via **WorkManager**.
+
+---
+
+## Galeria de Telas Reais
+
+> Veja todas as **14 capturas reais** organizadas por função em [`docs/GALERIA_CAPTURAS.md`](docs/GALERIA_CAPTURAS.md).
+
+| Home | Detalhes (`DetailsScreen`) | HUD CinemaCore (Player) |
+| :---: | :---: | :---: |
+| <img src="docs/gallery/01-home-topo.png" width="280" /> | <img src="docs/gallery/04-details-mercado.png" width="280" /> | <img src="docs/gallery/09-player-cinemacore-hud.png" width="280" /> |
+
+| Próximo Episódio (15s) | Esportes | Busca Global |
+| :---: | :---: | :---: |
+| <img src="docs/gallery/10-player-proximo-episodio-popup.png" width="280" /> | <img src="docs/gallery/12-esportes.png" width="280" /> | <img src="docs/gallery/11-busca-global.png" width="280" /> |
 
 ---
 

@@ -5,6 +5,7 @@ Este diretório concentra a documentação técnica, especificações, auditoria
 ---
 
 ## 1. Visão Geral, Releases e Distribuição
+- [GALERIA_CAPTURAS.md](GALERIA_CAPTURAS.md) — Galeria de capturas reais de cada tela e funcionalidade em TV Box / Android TV
 - [GUIA_ACOES_BOTOES_E_VERSOES.md](GUIA_ACOES_BOTOES_E_VERSOES.md) — Guia completo do que cada botão faz em cada tela + histórico por versão (`v1.3.0` → `v2.1.11`)
 - [TELAS_E_MODULOS_DETALHADOS.md](TELAS_E_MODULOS_DETALHADOS.md) — Mapa completo das 40+ rotas e todas as telas do app (Auth, Home, Details, Player, Live TV, Search, Plataformas, Kids, Animes, Adulto, Esportes/Futebol/UFC e 9 telas de Settings)
 - [EVOLUCAO_FUNCIONALIDADES.md](EVOLUCAO_FUNCIONALIDADES.md) — Tudo o que o app faz e evolução detalhada das funcionalidades até Dez/2026
