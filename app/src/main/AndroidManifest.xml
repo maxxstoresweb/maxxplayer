@@ -19,9 +19,9 @@
         android:name=".MaxxApplication"
         android:allowBackup="true"
         android:icon="@drawable/ic_maxx_player"
-        android:banner="@drawable/ic_banner"
+        android:banner="@drawable/ic_maxxplayersbanner"
         android:logo="@drawable/ic_maxx_player"
-        android:label="MAXX PLAYER"
+        android:label="MAXX PLAYERS"
         android:supportsRtl="true"
         android:usesCleartextTraffic="true"
         android:largeHeap="true"
@@ -41,13 +41,14 @@
         <!-- FileProvider para instalação de APK -->
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="com.tvmaxx.pro.fileprovider"
+            android:authorities="com.mplayer.pro.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <receiver android:name=".TestBackfillReceiver" android:exported="true"><intent-filter><action android:name="com.mplayer.pro.TEST_BACKFILL" /><action android:name="com.mplayer.pro.TEST_ENRICH" /><action android:name="com.mplayer.pro.TEST_E1" /></intent-filter></receiver>
     </application>
 
 </manifest>
