@@ -7,6 +7,7 @@ on:
     paths:
       - 'RELEASE_VERSION'
       - '.github/workflows/android-release.yml'
+      - 'app/src/main/res/drawable/ic_maxxplayersbanner.png'
   workflow_dispatch:
     inputs:
       tag_name:
