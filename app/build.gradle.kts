@@ -1,25 +1,29 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
-    id("kotlin-kapt")
+    id("com.google.devtools.ksp")
 }
 
 import java.util.Properties
 
 android {
-    namespace = "com.tvmaxx.pro"
-    compileSdk = 34
+    namespace = "com.mplayer.pro"
+    compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.tvmaxx.pro"
+        applicationId = "com.mplayer.pro"
         minSdk = 21
         targetSdk = 34
-        versionCode = 13
-        versionName = "1.3.0 — Nexus V2 · Cloud Sync · Smart Routing"
+        versionCode = 2111
+        versionName = "2.1.11"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
+        }
+
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")
         }
     }
 
@@ -28,11 +32,35 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // [002 · T009] campo existe nos dois buildTypes p/ compilar; release = producao.
+            buildConfigField("String", "MC_BASE_URL", "\"https://api.maxxcontrol.com.br\"")
+            // [002 · DEV XPLUS fase 2] identificacao de ambiente; release inalterada.
+            buildConfigField("String", "APP_ENV", "\"PRODUCTION\"")
         }
         debug {
             isMinifyEnabled = false
             // Para teste de peso imediato, podemos ativar se necessário, mas por padrão deixamos off por velocidade
             isShrinkResources = false
+            // [DEV por frente] debug não aponta mais globalmente para uma bancada.
+            // O ambiente DEV vem do productFlavor explícito: devSmartMxq ou devXplus.
+        }
+    }
+
+    flavorDimensions += "environment"
+    productFlavors {
+        create("devSmartMxq") {
+            dimension = "environment"
+            // MS1 (2026-10-01): DEV OFICIAL restaurado = domínio https://dev.maxxcontrol.com.br
+            // (a porta 3920 local foi desativada na restauração; APK NÃO usa IP direto).
+            buildConfigField("String", "MC_BASE_URL", "\"https://dev.maxxcontrol.com.br\"")
+            buildConfigField("String", "APP_ENV", "\"DEV_SMART_MXQ\"")
+        }
+        create("devXplus") {
+            dimension = "environment"
+            // [AUDIT-FIX-MCURL-20260923] DEV XPLUS usa domínio oficial DEV (https://dev.maxxcontrol.com.br);
+            // a porta 3910 permanece como infra interna (localhost no servidor). APK NÃO usa IP direto.
+            buildConfigField("String", "MC_BASE_URL", "\"https://dev.maxxcontrol.com.br\"")
+            buildConfigField("String", "APP_ENV", "\"DEV_XPLUS\"")
         }
     }
 
@@ -60,16 +88,20 @@ android {
         }
     }
 
+    // Splits ABI oficiais MAXX:
+    // - armeabi-v7a: TV Box antigo
+    // - arm64-v8a: TV moderna
+    // - universal: ARM universal para TV Box antigo + TV moderna
     splits {
         abi {
             isEnable = true
             reset()
-            include("armeabi-v7a", "arm64-v8a")
-            isUniversalApk = false
+            include("armeabi-v7a", "arm64-v8a", "x86_64")
+            isUniversalApk = true
         }
     }
 
-    // Sincronização e Incremento de Sprint (TV MAXX PRO)
+    // Sincronização e Incremento de Sprint (MAXX PLAYER)
     val sprintPropsFile = project.rootProject.file("sprint.properties")
     val sprintProps = Properties()
     if (sprintPropsFile.exists()) {
@@ -78,18 +110,24 @@ android {
     val currentSprint = sprintProps.getProperty("sprint.version", "1").toInt()
 
     applicationVariants.all {
-        // Extrai apenas o número "1.3.0" da string cheia de detalhes do versionName
-        val variantVersion = versionName.split(" ").firstOrNull() ?: "1.3.0"
+        // Mantém o APK Android sincronizado com a versão oficial do WEB.
+        val variantVersion = versionName.split(" ").firstOrNull() ?: "2.1.10"
+        // [DEV por frente] APKs DEV precisam ser identificáveis para evitar mistura entre MXQ e XPLUS.
+        val envTag = when (flavorName) {
+            "devSmartMxq" -> "-DEV-SMART-MXQ"
+            "devXplus" -> "-DEV-XPLUS"
+            else -> ""
+        }
         
         outputs.all {
             val output = this as com.android.build.gradle.internal.api.ApkVariantOutputImpl
             val abi = output.getFilter("ABI") ?: "universal"
             
-            outputFileName = if (abi == "armeabi-v7a") {
-                "mplayer-a7-v${variantVersion}.apk"
-            } else {
-                // arm64-v8a ou outros caem no nome limpo universal
-                "mplayer-v${variantVersion}.apk"
+            outputFileName = when (abi) {
+                "armeabi-v7a" -> "mplayer-v${variantVersion}${envTag}-PARA_TV_BOX_ANTIGO-armeabi-v7a.apk"
+                "arm64-v8a" -> "mplayer-v${variantVersion}${envTag}-PARA_TV_MODERNA-arm64-v8a.apk"
+                "x86_64" -> "mplayer-v${variantVersion}${envTag}-PARA_WAYDROID-x86_64.apk"
+                else -> "mplayer-v${variantVersion}${envTag}-PARA_UNIVERSAL_ARM.apk"
             }
         }
     }
@@ -116,7 +154,7 @@ dependencies {
     // Room (Banco de Dados Local para Histórico)
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
-    kapt("androidx.room:room-compiler:2.6.1")
+    ksp("androidx.room:room-compiler:2.6.1")
 
     // WorkManager (Background Tasks & Sync)
     implementation("androidx.work:work-runtime-ktx:2.9.0")
@@ -124,7 +162,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
     implementation("androidx.activity:activity-compose:1.8.2")
-    implementation(platform("androidx.compose:compose-bom:2023.10.01"))
+    implementation(platform("androidx.compose:compose-bom:2024.03.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
@@ -166,8 +204,13 @@ dependencies {
     testImplementation("org.mockito:mockito-core:5.5.0")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
-    androidTestImplementation(platform("androidx.compose:compose-bom:2023.10.01"))
+    androidTestImplementation(platform("androidx.compose:compose-bom:2024.03.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+    debugImplementation("androidx.compose.ui:ui-tooling-preview")
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }

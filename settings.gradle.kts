@@ -13,5 +13,5 @@ dependencyResolutionManagement {
         maven { setUrl("https://jitpack.io") }
     }
 }
-rootProject.name = "TVMAXX"
+rootProject.name = "MAXX PLAYERS"
 include(":app")
