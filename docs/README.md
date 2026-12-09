@@ -39,3 +39,8 @@ Este diretório concentra a documentação técnica, especificações, auditoria
 - [reversa-coding-adultos-entrega.md](reversa-coding-adultos-entrega.md) — Relatório de entrega v1
 - [reversa-coding-adultos-entrega-v2.md](reversa-coding-adultos-entrega-v2.md) — Relatório de entrega v2
 - [reversa-coding-adultos-refinamento-entrega.md](reversa-coding-adultos-refinamento-entrega.md) — Refinamento da entrega
+
+## 5. Diários Técnicos e Registro de Bugs (Reversa)
+- [Diários Técnicos (.reversa/technical-diary/)](../.reversa/technical-diary/INDEX.md) — Histórico cronológico diário das execuções e alterações feitas pelos agentes
+- [Registro de Bugs (_reversa_bugs/)](../_reversa_bugs/README.md) — Triagem, classificação e rastreabilidade `SPEC ↔ CODE ↔ TEST ↔ BUG`
+- [Sincronização em Tempo Real (scripts/sync_diaries_and_bugs.sh)](../scripts/sync_diaries_and_bugs.sh) — Script para sincronizar diários e bugs automaticamente para o Git (`--watch`)
