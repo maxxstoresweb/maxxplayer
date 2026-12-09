@@ -1,14 +1,46 @@
+# Gradle & Build
 .gradle/
 build/
 app/build/
-app/.idea/
+app/.gradle/
+bin/
 *.apk
-*.log
-local.properties
-.env
+*.aab
+*.ap_
+*.dex
+
+# IDE & Editors
+.idea/
+app/.idea/
+*.iml
+.vscode/
 .DS_Store
 *.hprof
+
+# Local config & Secrets
+local.properties
+app/local.properties
+.env
+.env.*
+*.jks
+*.keystore
+google-services.json
+
+# Logs, Dumps & Databases
+*.log
+*.db
+*.db-shm
+*.db-wal
+build_log*.txt
+window_dump.xml
+diff_*.txt
+result.txt
+
+# Backups & Temp
+*.bak
+*.bak*
 tmp/
-.vscode/
-.gradle/
-.idea/
+scratch/
+evidencias/
+evidence/
+.artifacts/
