@@ -39,6 +39,8 @@ result.txt
 # Backups & Temp
 *.bak
 *.bak*
+*.disabled
+*.replica*
 tmp/
 scratch/
 evidencias/
