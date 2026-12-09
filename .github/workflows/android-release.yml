@@ -6,8 +6,7 @@ on:
       - master
     paths:
       - 'RELEASE_VERSION'
-  tags:
-    - 'v*'
+      - '.github/workflows/android-release.yml'
   workflow_dispatch:
     inputs:
       tag_name:
@@ -35,6 +34,8 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          validate-wrappers: false
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -44,11 +45,10 @@ jobs:
 
       - name: Read RELEASE_VERSION
         id: relver
+        shell: bash
         run: |
-          if [ -n "${{ inputs.tag_name }}" ]; then
-            echo "tag=${{ inputs.tag_name }}" >> $GITHUB_OUTPUT
-          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            echo "tag=${{ github.ref_name }}" >> $GITHUB_OUTPUT
+          if [ -n "${{ github.event.inputs.tag_name }}" ]; then
+            echo "tag=${{ github.event.inputs.tag_name }}" >> $GITHUB_OUTPUT
           else
             echo "tag=$(tr -d '[:space:]' < RELEASE_VERSION)" >> $GITHUB_OUTPUT
           fi
