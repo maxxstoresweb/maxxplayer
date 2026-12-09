@@ -162,22 +162,24 @@ app/src/main/
 
 ## Telas e Módulos (`features/`)
 
-| Módulo | Responsabilidade |
-| :--- | :--- |
-| `features/auth` | Autenticação, ativação de dispositivo e fluxo de teste grátis |
-| `features/profiles` | Seleção, criação, edição de perfis e acesso a planos |
-| `features/homer` | Tela inicial (Home): hero banner, continuar assistindo, recomendações e destaques |
-| `features/tv` | Live TV: grade de canais ao vivo, categorias, EPG e overlay de troca rápida |
-| `features/details` | Tela de detalhes de filmes e séries (sinopse, elenco, temporadas e episódios) |
-| `features/player` | Tela de reprodução em tela cheia, seleção de faixas de áudio/legenda e controles D-Pad |
-| `features/search` | Busca unificada em filmes, séries e canais |
-| `features/animes` | Catálogo e navegação dedicada de Animes |
-| `features/kids` | Catálogo infantil com curadoria própria |
-| `features/adult` | Área adulta com controle de sessão e proteção |
-| `features/sports` | Central de esportes, jogos ao vivo e categorias (Futebol, UFC, Basquete, F1, Tênis) |
-| `features/platform` | Hub por plataformas/streamings (Netflix, Prime, Disney+, Max, Maxx Play, etc.) |
-| `features/settings` | Configurações do player, dispositivo, cache, diagnóstico e atualizações |
-| `features/placeholder` | Telas auxiliares e estados de transição |
+> Mapeamento completo das **40+ rotas** e de todos os arquivos/ViewModels de cada tela em [`docs/TELAS_E_MODULOS_DETALHADOS.md`](docs/TELAS_E_MODULOS_DETALHADOS.md).
+
+| Módulo | Rotas & Principais Telas | Responsabilidade |
+| :--- | :--- | :--- |
+| `features/auth` | `LoginScreen` (`login`) | Autenticação, ativação de dispositivo e **Teste Grátis** |
+| `features/profiles` | `ProfileScreen` (`profiles`) | Seleção, criação/edição de perfis e acesso a planos |
+| `features/homer` | `SplashScreen`, `HomeScreen`, `FeaturedScreen` | Hero banner, plataformas, rankings, personagens circulares, jogos ao vivo na Home e **Continuar Assistindo** |
+| `features/tv` | `MaxxDashboard`, `FullscreenPlayerScreen`, `MaxxOsdOverlays` | Live TV, categorias inteligentes (`SmartCategories`), EPG, PIN (`TvPinDialog`) e OSD em tela cheia |
+| `features/details` | `DetailsScreen`, `AutoPreviewPlayer`, `ResumePlaybackDialog` | Preview ao vivo sincronizado (`SharedExoPlayer`), trailers YouTube, **Avaliar**, elenco clicável, saga/coleção e progresso por episódio |
+| `features/player` | `YoutubePlayerScreen` + `player/{exo,vlc,ijk,system}` | Player principal multi-motor com HUD CinemaCore, seleção de áudio/legenda e pop-up de próximo episódio (15s) |
+| `features/search` | `SearchScreen`, `GlobalSearchPanel`, `DPADKeyboard` | Busca global padrão HBO Max com teclado virtual próprio para controle remoto (D-Pad) e histórico |
+| `features/animes` | `MaxxAnimeScreen`, `AnimeCatalog` | Catálogo dedicado de Animes com trilhos por personagens |
+| `features/kids` | `MaxxKidsScreen`, `KidsCatalog` | Catálogo infantil curado com personagens dedicados |
+| `features/adult` | `AdultScreen`, `AdultPinPad`, `AdultSessionManager` | Área adulta protegida por PIN, sessão e preview coordenado |
+| `features/sports` | **13 telas:** `SportsScreen`, `SportsFootballHubScreen`, `FootballLiveScreen`, `FootballLineupScreen`, `SportsFootballRankingScreen`, `SportsFootballSeriesScreen`, `SportsFootballEventsScreen`, `FootballPlayerScreen`, `TeamPlayersScreen`, `MaxxFightScreen`, `FightVsScreen`, `FighterProfileScreen` | Central completa de **Futebol** (partidas ao vivo, escalações, elencos, ranking, séries) e **Lutas/UFC** (confrontos VS e perfil de lutadores) |
+| `features/platform` | `PlatformScreen`, `PlatformFocusNav` | Hub dedicado das 13 plataformas/streamings com cache próprio |
+| `features/settings` | **9 telas:** `SettingsScreen`, `SettingsPlayerScreen`, `SettingsServerScreen`, `SettingsEpgScreen`, `SettingsParentalScreen`, `SettingsPlansScreen`, `SettingsUpdateScreen`, `SpeedTestScreen`, `SettingsAboutScreen` | Motor padrão/Auto-Play, servidores, EPG, PIN parental, planos, atualização OTA via `FileProvider`, **SpeedTest** integrado e Sobre |
+| `features/placeholder` | Telas auxiliares | Estados e rotas de transição |
 
 ---
 
@@ -244,6 +246,8 @@ Configurados em [`app/build.gradle.kts`](app/build.gradle.kts):
 Toda a documentação técnica do projeto está indexada em [`docs/README.md`](docs/README.md):
 
 - [`docs/README.md`](docs/README.md) — Índice completo (Arquitetura, Auditorias Web × Android, Especificações)
+- [`docs/TELAS_E_MODULOS_DETALHADOS.md`](docs/TELAS_E_MODULOS_DETALHADOS.md) — Mapa completo das 40+ rotas e todas as telas do app
+- [`docs/EVOLUCAO_FUNCIONALIDADES.md`](docs/EVOLUCAO_FUNCIONALIDADES.md) — Tudo o que o app faz e evolução até Dez/2026
 - [`docs/SYNC_DIFF_v1.3.0_to_v2.1.11.md`](docs/SYNC_DIFF_v1.3.0_to_v2.1.11.md) — Relatório de evolução `v1.3.0` → `v2.1.11`
 - [`docs/CHANGELOG.md`](docs/CHANGELOG.md) — Histórico detalhado de versões
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — Roadmap e prioridades
