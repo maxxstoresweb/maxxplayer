@@ -57,19 +57,35 @@
 
 ## Galeria de Telas Reais
 
-> Veja todas as **26 capturas reais** organizadas tela por tela em [`docs/GALERIA_CAPTURAS.md`](docs/GALERIA_CAPTURAS.md).
+> Tour visual das principais telas em **Android TV / TV Box**. Veja todas as **26 capturas comentadas** em [`docs/GALERIA_CAPTURAS.md`](docs/GALERIA_CAPTURAS.md).
 
-| Login (`QR Code` + `Teste Grátis`) | Perfis (`Planos`, `+ Novo Perfil`) | Home (`Jogos do Dia` + `Top 10`) |
-| :---: | :---: | :---: |
-| <img src="docs/gallery/17-login-formulario-qrcode.png" width="280" /> | <img src="docs/gallery/18-perfis.png" width="280" /> | <img src="docs/gallery/19-home-jogos-e-top10.png" width="280" /> |
+| **Login (`QR Code` + `Teste Grátis`)** | **Perfis (`Planos` + `TOP 10`)** |
+| :---: | :---: |
+| <img src="docs/gallery/17-login-formulario-qrcode.png" width="420" /> | <img src="docs/gallery/18-perfis.png" width="420" /> |
+| Login por senha/código/Xtream, QR Code + MAC e avaliação gratuita. | Seleção/edição de perfis, acesso a planos e preparo do catálogo. |
 
-| Detalhes (`DetailsScreen`) | HUD CinemaCore (Player) | Live TV (`HD/FHD/UHD` + OSD) |
-| :---: | :---: | :---: |
-| <img src="docs/gallery/04-details-mercado.png" width="280" /> | <img src="docs/gallery/09-player-cinemacore-hud.png" width="280" /> | <img src="docs/gallery/21-livetv-canal-osd.png" width="280" /> |
+| **Home (`Jogos do Dia` + `Top 10`)** | **Detalhes (`DetailsScreen`)** |
+| :---: | :---: |
+| <img src="docs/gallery/19-home-jogos-e-top10.png" width="420" /> | <img src="docs/gallery/04-details-mercado.png" width="420" /> |
+| Jogos ao vivo integrados na Home, Hero Banner e ranking Top 10. | Preview ao vivo, `TRAILER`, `AVALIAR`, `REINICIAR`, elenco clicável e `+ FONTES`. |
 
-| Esportes | Busca Global | Configurações (`Sistema`) |
-| :---: | :---: | :---: |
-| <img src="docs/gallery/12-esportes.png" width="280" /> | <img src="docs/gallery/11-busca-global.png" width="280" /> | <img src="docs/gallery/26-settings-sistema.png" width="280" /> |
+| **HUD CinemaCore (`Player`)** | **Live TV (`HD/FHD/UHD` + `OSD`)** |
+| :---: | :---: |
+| <img src="docs/gallery/09-player-cinemacore-hud.png" width="420" /> | <img src="docs/gallery/21-livetv-canal-osd.png" width="420" /> |
+| HUD unificado nos 4 motores com seek D-Pad, áudio, legendas e pop-up 15s. | Troca rápida de qualidade (`HD/FHD/UHD`), EPG ao vivo e menu de canais. |
+
+<details>
+<summary><strong>Ver mais telas: Esportes, Busca Global, Área Adulta e Configurações</strong></summary>
+
+| **Central de Esportes** | **Busca Global** |
+| :---: | :---: |
+| <img src="docs/gallery/12-esportes.png" width="420" /> | <img src="docs/gallery/11-busca-global.png" width="420" /> |
+
+| **Área Adulta (PIN Pad)** | **Configurações (Sistema & SpeedTest)** |
+| :---: | :---: |
+| <img src="docs/gallery/13-adulto-pinpad.png" width="420" /> | <img src="docs/gallery/26-settings-sistema.png" width="420" /> |
+
+</details>
 
 ---
 
