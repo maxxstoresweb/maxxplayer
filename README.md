@@ -57,15 +57,19 @@
 
 ## Galeria de Telas Reais
 
-> Veja todas as **14 capturas reais** organizadas por função em [`docs/GALERIA_CAPTURAS.md`](docs/GALERIA_CAPTURAS.md).
+> Veja todas as **26 capturas reais** organizadas tela por tela em [`docs/GALERIA_CAPTURAS.md`](docs/GALERIA_CAPTURAS.md).
 
-| Home | Detalhes (`DetailsScreen`) | HUD CinemaCore (Player) |
+| Login (`QR Code` + `Teste Grátis`) | Perfis (`Planos`, `+ Novo Perfil`) | Home (`Jogos do Dia` + `Top 10`) |
 | :---: | :---: | :---: |
-| <img src="docs/gallery/01-home-topo.png" width="280" /> | <img src="docs/gallery/04-details-mercado.png" width="280" /> | <img src="docs/gallery/09-player-cinemacore-hud.png" width="280" /> |
+| <img src="docs/gallery/17-login-formulario-qrcode.png" width="280" /> | <img src="docs/gallery/18-perfis.png" width="280" /> | <img src="docs/gallery/19-home-jogos-e-top10.png" width="280" /> |
 
-| Próximo Episódio (15s) | Esportes | Busca Global |
+| Detalhes (`DetailsScreen`) | HUD CinemaCore (Player) | Live TV (`HD/FHD/UHD` + OSD) |
 | :---: | :---: | :---: |
-| <img src="docs/gallery/10-player-proximo-episodio-popup.png" width="280" /> | <img src="docs/gallery/12-esportes.png" width="280" /> | <img src="docs/gallery/11-busca-global.png" width="280" /> |
+| <img src="docs/gallery/04-details-mercado.png" width="280" /> | <img src="docs/gallery/09-player-cinemacore-hud.png" width="280" /> | <img src="docs/gallery/21-livetv-canal-osd.png" width="280" /> |
+
+| Esportes | Busca Global | Configurações (`Sistema`) |
+| :---: | :---: | :---: |
+| <img src="docs/gallery/12-esportes.png" width="280" /> | <img src="docs/gallery/11-busca-global.png" width="280" /> | <img src="docs/gallery/26-settings-sistema.png" width="280" /> |
 
 ---
 
