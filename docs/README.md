@@ -1,0 +1,39 @@
+# Índice de Documentação — MAXX PLAYERS Android
+
+Este diretório concentra a documentação técnica, especificações, auditorias de paridade Web × Android, roadmap e relatórios de sincronização do projeto.
+
+---
+
+## 1. Visão Geral, Releases e Distribuição
+- [CHANGELOG.md](CHANGELOG.md) — Histórico completo de mudanças e entregas do app
+- [ROADMAP.md](ROADMAP.md) — Prioridades técnicas e roadmap de evolução
+- [APK_DISTRIBUICAO.md](APK_DISTRIBUICAO.md) — Padrão oficial de splits ABI (`armeabi-v7a`, `arm64-v8a`, universal) e regras de envio
+- [SYNC_DIFF_v1.3.0_to_v2.1.11.md](SYNC_DIFF_v1.3.0_to_v2.1.11.md) — Relatório quantitativo e arquitetural da atualização `v1.3.0` (`com.tvmaxx.pro`) → `v2.1.11` (`com.mplayer.pro`)
+
+## 2. Arquitetura e Fluxos Internos
+- [ARQUEOLOGIA-FLUXO-SERVIDORES-CATALOGO-HOME-RECOMENDADOS.md](ARQUEOLOGIA-FLUXO-SERVIDORES-CATALOGO-HOME-RECOMENDADOS.md) — Mapeamento do fluxo de servidores, catálogo e recomendados na Home
+- [fix-topnav-android-igual-web.md](fix-topnav-android-igual-web.md) — Alinhamento do componente `TopNav` Android com o padrão Web
+
+## 3. Auditorias de Paridade (Web × Android)
+- [AUDITORIA_PARIDADE_TOTAL_WEB_ANDROID_2026-07-25.md](AUDITORIA_PARIDADE_TOTAL_WEB_ANDROID_2026-07-25.md) — Auditoria geral de paridade entre Web e Android
+- [AUDITORIA_PARIDADE_WEB_ANDROID_TELA_A_TELA_2026-07-24.md](AUDITORIA_PARIDADE_WEB_ANDROID_TELA_A_TELA_2026-07-24.md) — Comparativo tela a tela
+- [AUDITORIA_PARIDADE_LOGIN_WEB_ANDROID_2026-07-26.md](AUDITORIA_PARIDADE_LOGIN_WEB_ANDROID_2026-07-26.md) — Paridade da tela e fluxo de Login
+- [AUDITORIA_PARIDADE_HOME_WEB_ANDROID_2026-07-26.md](AUDITORIA_PARIDADE_HOME_WEB_ANDROID_2026-07-26.md) — Paridade da tela Home
+- [AUDITORIA_PARIDADE_MAXXDASHBOARD_WEB_ANDROID_2026-08-30.md](AUDITORIA_PARIDADE_MAXXDASHBOARD_WEB_ANDROID_2026-08-30.md) — Paridade do MaxxDashboard
+- [AUDITORIA_PARIDADE_PLATAFORMAS_WEB_ANDROID_2026-08-30.md](AUDITORIA_PARIDADE_PLATAFORMAS_WEB_ANDROID_2026-08-30.md) — Paridade da área de Plataformas
+
+### Evidências e Comparações Detalhadas (`docs/evidencias/`)
+- [COMPARACAO_DETAILS_WEB_ANDROID.md](evidencias/COMPARACAO_DETAILS_WEB_ANDROID.md) — Comparação da tela de Detalhes
+- [home-web-android-paridade.md](evidencias/home-web-android-paridade.md) — Paridade da Home
+- [home-code-comparison.md](evidencias/home-code-comparison.md) — Comparação de código da Home
+- [home-code-comparison-final.md](evidencias/home-code-comparison-final.md) — Comparação final da Home
+- [profile-web-android.md](evidencias/profile-web-android.md) — Comparação da tela de Perfis
+- [profile-planos-button-fix-2026-08-30.md](evidencias/profile-planos-button-fix-2026-08-30.md) — Correção do botão de planos em Perfis
+
+## 4. Especificações e Entregas de Módulos (Adultos)
+- [reversa-archaeologist-adultos-web-spec.md](reversa-archaeologist-adultos-web-spec.md) — Especificação inicial do módulo Adultos (Web)
+- [reversa-archaeologist-adultos-web-spec-exaustiva.md](reversa-archaeologist-adultos-web-spec-exaustiva.md) — Especificação exaustiva do módulo Adultos
+- [reversa-architect-adultos-tv-architecture.md](reversa-architect-adultos-tv-architecture.md) — Arquitetura TV para o módulo Adultos
+- [reversa-coding-adultos-entrega.md](reversa-coding-adultos-entrega.md) — Relatório de entrega v1
+- [reversa-coding-adultos-entrega-v2.md](reversa-coding-adultos-entrega-v2.md) — Relatório de entrega v2
+- [reversa-coding-adultos-refinamento-entrega.md](reversa-coding-adultos-refinamento-entrega.md) — Refinamento da entrega
