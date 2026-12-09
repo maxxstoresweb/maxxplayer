@@ -1,0 +1,3 @@
+commit	val_ttff	target_abi	status	description
+7a1d2e3	2.5s	ARMv8	keep	LEA #001: Implementado Buffer Adaptativo (V6.2 Baseline)
+7a1d2e3	4.1s	ARMv7	keep	LEA #001: Baseline de 8s minBuffer para dispositivos 32-bit
