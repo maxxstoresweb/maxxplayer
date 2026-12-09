@@ -1,0 +1,102 @@
+package com.mplayer.pro.ui.theme
+
+import androidx.compose.foundation.gestures.snapping.SnapFlingBehavior
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.snapping.SnapLayoutInfoProvider
+import androidx.compose.foundation.lazy.snapping.rememberSnapFlingBehavior
+import androidx.compose.runtime.*
+import androidx.compose.ui.unit.dp
+
+/**
+ * SectionSnapHelper - Scroll Snap estilo Web para TV Box Android
+ * 
+ * Quando o usuário navega com D-pad (cima/baixo), o scroll "gruda" 
+ * na seção mais próxima, igual ao CSS `scroll-snap-type: y mandatory`.
+ * 
+ * Uso:
+ * ```
+ * val lazyListState = rememberLazyListState()
+ * val snapFlingBehavior = rememberSectionSnapFlingBehavior(lazyListState)
+ * 
+ * LazyColumn(
+ *     state = lazyListState,
+ *     flingBehavior = snapFlingBehavior
+ * ) { ... }
+ * ```
+ */
+@Composable
+fun rememberSectionSnapFlingBehavior(
+    lazyListState: LazyListState,
+    sectionSize: Int = 280 // Altura aproximada de cada seção (cards + título + padding)
+): SnapFlingBehavior {
+    return rememberSnapFlingBehavior(
+        snapLayoutInfoProvider = remember(lazyListState, sectionSize) {
+            SectionSnapLayoutInfoProvider(lazyListState, sectionSize)
+        }
+    )
+}
+
+/**
+ * Implementação customizada de SnapLayoutInfoProvider para seções da Home
+ */
+class SectionSnapLayoutInfoProvider(
+    private val lazyListState: LazyListState,
+    private val sectionSize: Int
+) : SnapLayoutInfoProvider {
+    
+    override fun calculateSnappingOffset(distanceToBound: Float): Float {
+        // Força snap para o item mais próximo
+        val layoutInfo = lazyListState.layoutInfo
+        
+        if (layoutInfo.visibleItemsInfo.isEmpty()) return 0f
+        
+        // Encontra o item mais próximo do centro da tela
+        val viewportCenter = layoutInfo.viewportStartOffset + layoutInfo.viewportSize.height / 2
+        
+        var closestItemInfo = layoutInfo.visibleItemsInfo.firstOrNull()
+        var closestDistance = Float.MAX_VALUE
+        
+        for (itemInfo in layoutInfo.visibleItemsInfo) {
+            val itemCenter = itemInfo.offset + itemInfo.size / 2
+            val distance = kotlin.math.abs(itemCenter - viewportCenter)
+            
+            if (distance < closestDistance) {
+                closestDistance = distance
+                closestItemInfo = itemInfo
+            }
+        }
+        
+        return closestItemInfo?.let { 
+            -it.offset + (layoutInfo.viewportSize.height - it.size) / 2 
+        } ?: 0f
+    }
+}
+
+/**
+ * HomeScreen com Scroll Snap nativo
+ * 
+ * Adiciona snapping suave quando o usuário usa D-pad no controle.
+ * Equivalente ao CSS: scroll-snap-type: y mandatory;
+ */
+@Composable
+fun HomeScreenWithSnap(
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    sectionSize: Int = 280,
+    content: @Composable () -> Unit
+) {
+    val lazyListState = rememberLazyListState()
+    val snapFlingBehavior = rememberSectionSnapFlingBehavior(lazyListState, sectionSize)
+    
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        state = lazyListState,
+        contentPadding = contentPadding,
+        flingBehavior = snapFlingBehavior
+    ) {
+        content()
+    }
+}
