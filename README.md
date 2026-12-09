@@ -30,7 +30,7 @@
 - [Motores de Reprodução (Multi-Player)](#motores-de-reprodução-multi-player)
 - [Telas e Módulos (`features/`)](#telas-e-módulos-features)
 - [Stack Tecnológica](#stack-tecnológica)
-- [Ambientes, Product Flavors e Splits ABI](#ambientes-product-flavors-e-splits-abi)
+- [Builds e Splits ABI](#builds-e-splits-abi)
 - [Como Compilar e Testar](#como-compilar-e-testar)
 - [Documentação e Fluxo de Agentes](#documentação-e-fluxo-de-agentes)
 
@@ -197,14 +197,9 @@ app/src/main/
 
 ---
 
-## Ambientes, Product Flavors e Splits ABI
+## Builds e Splits ABI
 
 Configurados em [`app/build.gradle.kts`](app/build.gradle.kts):
-
-### Flavors (`environment`)
-- **`release` (Production):** `APP_ENV = "PRODUCTION"`, `MC_BASE_URL = "https://api.maxxcontrol.com.br"`, ProGuard/R8 e `isShrinkResources = true`.
-- **`devSmartMxq` (Debug/Dev):** `APP_ENV = "DEV_SMART_MXQ"`, `MC_BASE_URL = "https://dev.maxxcontrol.com.br"`.
-- **`devXplus` (Debug/Dev):** `APP_ENV = "DEV_XPLUS"`, `MC_BASE_URL = "https://dev.maxxcontrol.com.br"`.
 
 ### Splits de APK gerados
 - `mplayer-v<versão>-PARA_TV_BOX_ANTIGO-armeabi-v7a.apk`
@@ -226,17 +221,11 @@ Configurados em [`app/build.gradle.kts`](app/build.gradle.kts):
 ### Comandos
 
 ```bash
-# Build Debug — DEV Smart MXQ
-./gradlew assembleDevSmartMxqDebug
-
-# Build Debug — DEV XPLUS
-./gradlew assembleDevXplusDebug
-
-# Executar testes unitários
-./gradlew testDevSmartMxqDebugUnitTest
-
 # Build Release (Produção)
 ./gradlew assembleRelease
+
+# Executar testes unitários
+./gradlew test
 ```
 
 ---
