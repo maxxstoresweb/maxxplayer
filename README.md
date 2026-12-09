@@ -1,107 +1,220 @@
-# MAXX PLAYERS — Android TV & TV Box
+<p align="center">
+  <img src="app/src/main/res/drawable/ic_maxxplayersbanner.png" alt="MAXX PLAYERS Banner" width="520" />
+</p>
 
-Aplicativo nativo Android TV / TV Box para reprodução de mídia, canais ao vivo (Live TV), filmes, séries, animes, esportes e catálogos por plataforma, desenvolvido em **Kotlin** e **Jetpack Compose** com foco em navegação **D-Pad / Leanback**, múltiplos motores de vídeo e arquitetura orientada a servidor.
+<h1 align="center">MAXX PLAYERS — Android TV & TV Box</h1>
 
-- **Package / Application ID:** `com.mplayer.pro`
-- **Versão atual:** `2.1.11` (`versionCode = 2111`, `sprint.version = 1228`)
-- **Compatibilidade:** Android 5.0+ (`minSdk = 21`, `targetSdk = 34`, `compileSdk = 35`)
-- **Arquiteturas suportadas:** `armeabi-v7a` (TV Box antigo), `arm64-v8a` (TV moderna), `x86_64` (Waydroid/Emulador) e APK Universal ARM
+<p align="center">
+  <img src="app/src/main/res/drawable/ic_maxx_player.webp" alt="MAXX PLAYERS Logo" width="96" />
+</p>
+
+<p align="center">
+  <strong>Versão:</strong> <code>2.1.11</code> (<code>versionCode 2111</code> · <code>sprint 1228</code>) &nbsp;|&nbsp;
+  <strong>Package:</strong> <code>com.mplayer.pro</code> &nbsp;|&nbsp;
+  <strong>Android:</strong> API 21–35 (Target 34) &nbsp;|&nbsp;
+  <strong>UI:</strong> Jetpack Compose + D-Pad / Leanback
+</p>
 
 ---
 
-## Stack Tecnológica
+**MAXX PLAYERS** é um aplicativo nativo para **Android TV** e **TV Box** desenvolvido em **Kotlin** e **Jetpack Compose**, projetado para reprodução de canais ao vivo (Live TV + EPG), filmes, séries, animes, programação infantil, eventos esportivos e catálogos organizados por plataformas de streaming.
 
-| Camada | Tecnologias |
-| :--- | :--- |
-| **Linguagem & Build** | Kotlin `1.9.22`, AGP `8.6.1`, KSP `1.9.22-1.0.17`, Java `17` |
-| **Interface (UI)** | Jetpack Compose (BOM `2024.03.00`), Material 3, Navigation Compose `2.7.6`, foco customizado para D-Pad/TV |
-| **Motores de Player** | **Media3 ExoPlayer** `1.2.1` (OkHttp DataSource), **LibVLC** `3.6.0`, **IjkPlayer** (bibliotecas nativas `.so` em `jniLibs/`) + `SystemPlayerWrapper` |
-| **Banco Local** | Room `2.6.1` (KSP) com histórico de schemas em [`app/schemas/`](app/schemas/) |
-| **Rede & APIs** | Retrofit `2.9.0`, Gson, OkHttp Logging Interceptor `4.12.0` |
-| **Injeção de Dependência** | Kodein DI `7.21.0` |
-| **Background & Sync** | WorkManager `2.9.0` |
-| **Imagens** | Coil Compose `2.5.0` + `coil-svg` |
-| **Testes** | JUnit 4, Robolectric `4.11.1`, Mockito Kotlin `5.1.0`, Espresso & Compose UI Test |
+---
+
+## Sumário
+
+- [Destaques e Recursos](#destaques-e-recursos)
+- [Identidade Visual, Plataformas e Categorias](#identidade-visual-plataformas-e-categorias)
+- [Arquitetura do Projeto](#arquitetura-do-projeto)
+- [Motores de Reprodução (Multi-Player)](#motores-de-reprodução-multi-player)
+- [Telas e Módulos (`features/`)](#telas-e-módulos-features)
+- [Stack Tecnológica](#stack-tecnológica)
+- [Ambientes, Product Flavors e Splits ABI](#ambientes-product-flavors-e-splits-abi)
+- [Como Compilar e Testar](#como-compilar-e-testar)
+- [Documentação e Fluxo de Agentes](#documentação-e-fluxo-de-agentes)
+
+---
+
+## Destaques e Recursos
+
+- **Interface TV-First (D-Pad / Leanback):** Navegação otimizada para controle remoto (`LEANBACK_LAUNCHER`), com gerenciamento de foco customizado em Compose, métricas canônicas de viewport TV e tema escuro de alto contraste.
+- **Multi-Engine de Vídeo:** Alternância/suporte integrado entre **Media3 ExoPlayer**, **LibVLC** e **IjkPlayer** (bibliotecas nativas `.so` embarcadas) para máxima compatibilidade com TV Boxes antigos (`armeabi-v7a`) e TVs modernas (`arm64-v8a`).
+- **Catálogo Consolidado e Server-Driven:** Motor próprio em `engine/` que consolida fontes Xtream, Stalker, TMDB e API MaxxControl, com cache local em **Room** (`schemas 12..20`).
+- **Multi-Perfis e Controle Parental:** Seleção e gerenciamento de perfis (`profiles/`), área infantil (`kids/`) e área adulta protegida por sessão/PIN (`adult/`).
+- **Observabilidade e Telemetria:** Rastreamento de performance, interceptor de API, captura de contexto de erro (`core/monitoring/`) e sincronização em background via **WorkManager**.
+
+---
+
+## Identidade Visual, Plataformas e Categorias
+
+### Destaques e Esportes
+
+<p align="center">
+  <img src="app/src/main/res/drawable-nodpi/featured_hero_art.webp" alt="Featured Hero" width="320" />
+  <img src="app/src/main/res/drawable/banner_futebol_ao_vivo.webp" alt="Futebol ao Vivo" width="320" />
+</p>
+
+<p align="center">
+  <img src="app/src/main/res/drawable/logo_horizontal_maxxfootball.webp" alt="Maxx Football" width="260" />
+</p>
+
+### Plataformas e Catálogos Integrados
+
+| Plataforma / Hub | Ícone | Banner |
+| :--- | :---: | :---: |
+| **Maxx Play** | <img src="app/src/main/res/drawable/maxxplay.webp" width="48" /> | <img src="app/src/main/res/drawable/banner_mplay.png" width="160" /> |
+| **Maxx Gaming** | <img src="app/src/main/res/drawable/maxxgaming.webp" width="48" /> | <img src="app/src/main/res/drawable/banner_mgaming.png" width="160" /> |
+| **Maxx Hot** | <img src="app/src/main/res/drawable/maxxhot.webp" width="48" /> | <img src="app/src/main/res/drawable/banner_mred.png" width="160" /> |
+| **Netflix** | <img src="app/src/main/res/drawable/netflix.png" width="48" /> | <img src="app/src/main/res/drawable/banner_ntx.png" width="160" /> |
+| **Prime Video** | <img src="app/src/main/res/drawable/prime.webp" width="48" /> | <img src="app/src/main/res/drawable/banner_pv.png" width="160" /> |
+| **Disney+** | <img src="app/src/main/res/drawable/disney.webp" width="48" /> | <img src="app/src/main/res/drawable/banner_disney.png" width="160" /> |
+| **Max / HBO** | <img src="app/src/main/res/drawable/hbomax.webp" width="48" /> | <img src="app/src/main/res/drawable/banner_hm.png" width="160" /> |
+| **Apple TV+** | — | <img src="app/src/main/res/drawable/banner_apptv.png" width="160" /> |
+| **Paramount+** | <img src="app/src/main/res/drawable/paramount.webp" width="48" /> | <img src="app/src/main/res/drawable/banner_pt.png" width="160" /> |
+| **Globoplay** | <img src="app/src/main/res/drawable/globoplay.webp" width="48" /> | <img src="app/src/main/res/drawable/banner_glo.png" width="160" /> |
+| **Crunchyroll** | <img src="app/src/main/res/drawable/crunchyroll.webp" width="48" /> | <img src="app/src/main/res/drawable/banner_cru.png" width="160" /> |
+| **Star+** | <img src="app/src/main/res/drawable/star.webp" width="48" /> | <img src="app/src/main/res/drawable/banner_star.png" width="160" /> |
+| **Hulu** | <img src="app/src/main/res/drawable/hulu.png" width="48" /> | <img src="app/src/main/res/drawable/banner_hulu.png" width="160" /> |
+
+### Categorias de Esportes e TV
+
+<p align="center">
+  <img src="app/src/main/res/drawable/cat_01_futebol.webp" alt="Futebol" width="120" />
+  <img src="app/src/main/res/drawable/cat_02_ufc.webp" alt="UFC" width="120" />
+  <img src="app/src/main/res/drawable/cat_03_basquete.webp" alt="Basquete" width="120" />
+  <img src="app/src/main/res/drawable/cat_04_formula1.webp" alt="Fórmula 1" width="120" />
+  <img src="app/src/main/res/drawable/cat_05_tenis.webp" alt="Tênis" width="120" />
+  <img src="app/src/main/res/drawable/cat_06_mais_esportes.webp" alt="Mais Esportes" width="120" />
+</p>
 
 ---
 
 ## Arquitetura do Projeto
 
+```mermaid
+flowchart TD
+    UI["features/ (14 telas Compose TV)"] --> VM["ViewModels & State"]
+    VM --> ENG["engine/ (Consolidação de Catálogo & Roteamento)"]
+    VM --> NET["network/ (Retrofit + OkHttp: MaxxControl, Xtream, Stalker, TMDB)"]
+    ENG --> DB["database/ (Room AppDatabase - Schemas 12..20)"]
+    VM --> PLY["player/ (ExoPlayer · LibVLC · IjkPlayer · System)"]
+    SRV["services/ (WorkManager Sync & Monitoramento)"] --> DB
+    SRV --> NET
+    CORE["core/ (Branding, Navegação, Métricas TV, Performance & Crash)"] --> UI
+    CORE --> NET
+```
+
+### Estrutura de Diretórios
+
 ```text
-app/src/main/java/com/mplayer/pro/
-├── MainActivity.kt               # Ponto de entrada principal (LAUNCHER + LEANBACK_LAUNCHER)
-├── MaxxApplication.kt            # Inicialização global, DI e serviços
-├── core/                         # Base UI, branding dinâmico, métricas de tela, monitoramento, performance e navegação
-├── data/                         # Modelos de domínio, preferências e fontes de dados
-├── database/                     # Room AppDatabase, DAOs, entidades e migrações (schemas 12..20)
-├── engine/                       # Motores de catálogo, consolidação de obras e roteamento inteligente
-├── network/                      # Clientes Retrofit, interceptors, repositórios (Xtream, Stalker, TMDB, MaxxControl, etc.)
-├── player/                       # Wrappers e controles unificados (ExoPlayer, LibVLC, IjkPlayer, System)
-├── services/                     # Workers (WorkManager) e serviços de sincronização/monitoramento
-├── components/                   # Componentes visuais compartilhados (TopNav, SidebarNav, cards, diálogos)
-├── ui/theme/                     # Paleta de cores, tipografia e tema Compose
-├── preview/                      # Previews de desenvolvimento
-└── features/                     # Telas organizadas por domínio:
-    ├── auth/                     # Login, ativação e teste grátis
-    ├── profiles/                 # Seleção, criação e gerenciamento de perfis
-    ├── homer/                    # Tela Home (destaques, continuar assistindo, recomendações)
-    ├── tv/                       # Live TV (canais ao vivo, EPG e overlay)
-    ├── details/                  # Detalhes de filmes, séries, temporadas e episódios
-    ├── player/                   # Tela de reprodução de vídeo e controles
-    ├── search/                   # Busca unificada no catálogo
-    ├── animes/                   # Catálogo dedicado de Animes
-    ├── kids/                     # Catálogo infantil
-    ├── adult/                    # Área adulta com controle de sessão/PIN
-    ├── sports/                   # Eventos e grade esportiva
-    ├── platform/                 # Hub por plataformas/streamings
-    ├── settings/                 # Configurações do app, player e dispositivo
-    └── placeholder/              # Estados e telas auxiliares
+app/src/main/
+├── AndroidManifest.xml           # Permissões, Leanback Launcher, FileProvider, TestBackfillReceiver
+├── assets/lua/                   # Scripts Lua auxiliares do player
+├── jniLibs/armeabi-v7a/          # Bibliotecas nativas IJKPlayer (libijkffmpeg.so, libijkplayer.so, libijksdl.so)
+├── res/                          # Drawables, ícones, banners, mipmaps, xml (network_security_config, file_paths)
+└── java/com/mplayer/pro/
+    ├── MainActivity.kt           # Activity principal
+    ├── MaxxApplication.kt        # Application class (Kodein DI, inicialização de serviços)
+    ├── components/               # TopNav, SidebarNav, diálogos e cards compartilhados
+    ├── core/                     # Branding dinâmico, navegação (Screen), monitoramento, performance, utils
+    ├── data/                     # Modelos de dados e preferências
+    ├── database/                 # AppDatabase (Room), DAOs e entidades
+    ├── engine/                   # Consolidação de obras, SmartCatalogMatcher e filtros
+    ├── network/                  # RetrofitClient, TLS 1.2 helper, interceptors e repositórios
+    ├── player/                   # Wrappers ExoPlayer, LibVLC, IjkPlayer, SystemPlayer e overlays
+    ├── services/                 # Workers de sincronização, heartbeat, logs e instalação de APK
+    ├── preview/                  # Previews Compose
+    ├── ui/theme/                 # Color, Typography, Theme
+    └── features/                 # Telas por domínio (ver tabela abaixo)
 ```
 
 ---
 
-## Ambientes (Product Flavors) e Builds
+## Motores de Reprodução (Multi-Player)
 
-O projeto define a dimensão `environment` em [`app/build.gradle.kts`](app/build.gradle.kts):
+| Motor | Implementação | Uso Principal |
+| :--- | :--- | :--- |
+| **Media3 ExoPlayer** | `androidx.media3:media3-exoplayer:1.2.1` + `media3-datasource-okhttp` | Motor padrão para HLS, DASH, MP4 e streams adaptativos |
+| **LibVLC** | `org.videolan.android:libvlc-all:3.6.0` | Fallback/alternativo para codecs legados e streams TS/MKV complexos |
+| **IjkPlayer (FFmpeg)** | Bibliotecas nativas `.so` em `jniLibs/armeabi-v7a/` + camada Java local | Otimizado para TV Box ARMv7 com aceleração/decodificação específica |
+| **System Player** | `SystemPlayerWrapper` | Fallback nativo do Android (`MediaPlayer`) |
 
-| Variant / Flavor | `APP_ENV` | `MC_BASE_URL` | Uso |
-| :--- | :--- | :--- | :--- |
-| `release` | `PRODUCTION` | `https://api.maxxcontrol.com.br` | Produção (com ProGuard/R8 e shrinkResources) |
-| `devSmartMxq` | `DEV_SMART_MXQ` | `https://dev.maxxcontrol.com.br` | Bancada DEV Smart MXQ |
-| `devXplus` | `DEV_XPLUS` | `https://dev.maxxcontrol.com.br` | Bancada DEV XPLUS |
+---
 
-### Splits de APK por Arquitetura
+## Telas e Módulos (`features/`)
 
-Os builds geram APKs separados automaticamente por ABI (além do universal):
+| Módulo | Responsabilidade |
+| :--- | :--- |
+| `features/auth` | Autenticação, ativação de dispositivo e fluxo de teste grátis |
+| `features/profiles` | Seleção, criação, edição de perfis e acesso a planos |
+| `features/homer` | Tela inicial (Home): hero banner, continuar assistindo, recomendações e destaques |
+| `features/tv` | Live TV: grade de canais ao vivo, categorias, EPG e overlay de troca rápida |
+| `features/details` | Tela de detalhes de filmes e séries (sinopse, elenco, temporadas e episódios) |
+| `features/player` | Tela de reprodução em tela cheia, seleção de faixas de áudio/legenda e controles D-Pad |
+| `features/search` | Busca unificada em filmes, séries e canais |
+| `features/animes` | Catálogo e navegação dedicada de Animes |
+| `features/kids` | Catálogo infantil com curadoria própria |
+| `features/adult` | Área adulta com controle de sessão e proteção |
+| `features/sports` | Central de esportes, jogos ao vivo e categorias (Futebol, UFC, Basquete, F1, Tênis) |
+| `features/platform` | Hub por plataformas/streamings (Netflix, Prime, Disney+, Max, Maxx Play, etc.) |
+| `features/settings` | Configurações do player, dispositivo, cache, diagnóstico e atualizações |
+| `features/placeholder` | Telas auxiliares e estados de transição |
+
+---
+
+## Stack Tecnológica
+
+| Categoria | Bibliotecas e Versões |
+| :--- | :--- |
+| **Build System** | Gradle Wrapper, AGP `8.6.1`, Kotlin `1.9.22`, KSP `1.9.22-1.0.17`, JDK `17` |
+| **UI & Navegação** | Jetpack Compose BOM `2024.03.00`, Material 3, Material Icons Extended, Navigation Compose `2.7.6` |
+| **Persistência** | Room `2.6.1` (`room-runtime`, `room-ktx`, `room-compiler` via KSP) |
+| **Rede** | Retrofit `2.9.0`, Converter Gson `2.9.0`, OkHttp Logging Interceptor `4.12.0` |
+| **DI & Async** | Kodein DI `7.21.0`, WorkManager `2.9.0` |
+| **Imagens** | Coil Compose `2.5.0`, Coil SVG `2.5.0` |
+| **Testes** | JUnit `4.13.2`, Robolectric `4.11.1`, Mockito Kotlin `5.1.0`, Espresso `3.5.1`, Compose UI Test |
+
+---
+
+## Ambientes, Product Flavors e Splits ABI
+
+Configurados em [`app/build.gradle.kts`](app/build.gradle.kts):
+
+### Flavors (`environment`)
+- **`release` (Production):** `APP_ENV = "PRODUCTION"`, `MC_BASE_URL = "https://api.maxxcontrol.com.br"`, ProGuard/R8 e `isShrinkResources = true`.
+- **`devSmartMxq` (Debug/Dev):** `APP_ENV = "DEV_SMART_MXQ"`, `MC_BASE_URL = "https://dev.maxxcontrol.com.br"`.
+- **`devXplus` (Debug/Dev):** `APP_ENV = "DEV_XPLUS"`, `MC_BASE_URL = "https://dev.maxxcontrol.com.br"`.
+
+### Splits de APK gerados
 - `mplayer-v<versão>-PARA_TV_BOX_ANTIGO-armeabi-v7a.apk`
 - `mplayer-v<versão>-PARA_TV_MODERNA-arm64-v8a.apk`
 - `mplayer-v<versão>-PARA_WAYDROID-x86_64.apk`
 - `mplayer-v<versão>-PARA_UNIVERSAL_ARM.apk`
 
-> **Observação:** Tasks `assemble*` e `bundle*` incrementam automaticamente o contador em [`sprint.properties`](sprint.properties).
+> **Auto-incremento de Sprint:** Tasks `assemble*` e `bundle*` incrementam automaticamente `sprint.version` em [`sprint.properties`](sprint.properties).
 
 ---
 
 ## Como Compilar e Testar
 
 ### Pré-requisitos
-- JDK 17
-- Android SDK (API 35 instalada para `compileSdk = 35`)
-- Arquivo `local.properties` na raiz apontando para o Android SDK (não versionado no Git)
+- **JDK 17**
+- **Android SDK** com API `35` instalada
+- Arquivo `local.properties` na raiz (não versionado) com `sdk.dir=/caminho/para/Android/Sdk`
 
-### Comandos úteis
+### Comandos
 
 ```bash
-# Build Debug (Flavor DEV Smart MXQ)
+# Build Debug — DEV Smart MXQ
 ./gradlew assembleDevSmartMxqDebug
 
-# Build Debug (Flavor DEV XPLUS)
+# Build Debug — DEV XPLUS
 ./gradlew assembleDevXplusDebug
 
-# Rodar testes unitários
+# Executar testes unitários
 ./gradlew testDevSmartMxqDebugUnitTest
 
-# Build Release
+# Build Release (Produção)
 ./gradlew assembleRelease
 ```
 
@@ -109,12 +222,11 @@ Os builds geram APKs separados automaticamente por ABI (além do universal):
 
 ## Documentação e Fluxo de Agentes
 
-Toda a documentação técnica, auditorias de paridade Web × Android, roadmap e histórico de versões está organizada em [`docs/README.md`](docs/README.md).
+Toda a documentação técnica do projeto está indexada em [`docs/README.md`](docs/README.md):
 
-Destaques rápidos:
-- [`docs/README.md`](docs/README.md) — Índice completo da documentação
-- [`docs/SYNC_DIFF_v1.3.0_to_v2.1.11.md`](docs/SYNC_DIFF_v1.3.0_to_v2.1.11.md) — Resumo técnico da evolução `v1.3.0` → `v2.1.11`
-- [`docs/CHANGELOG.md`](docs/CHANGELOG.md) — Histórico detalhado de alterações
-- [`docs/ROADMAP.md`](docs/ROADMAP.md) — Próximos passos e prioridades
-- [`docs/APK_DISTRIBUICAO.md`](docs/APK_DISTRIBUICAO.md) — Guia de distribuição de APKs por arquitetura
-- [`AGENTS.md`](AGENTS.md) — Regras operacionais de agentes e fluxo Reversa do projeto
+- [`docs/README.md`](docs/README.md) — Índice completo (Arquitetura, Auditorias Web × Android, Especificações)
+- [`docs/SYNC_DIFF_v1.3.0_to_v2.1.11.md`](docs/SYNC_DIFF_v1.3.0_to_v2.1.11.md) — Relatório de evolução `v1.3.0` → `v2.1.11`
+- [`docs/CHANGELOG.md`](docs/CHANGELOG.md) — Histórico detalhado de versões
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — Roadmap e prioridades
+- [`docs/APK_DISTRIBUICAO.md`](docs/APK_DISTRIBUICAO.md) — Regras de distribuição dos APKs por arquitetura
+- [`AGENTS.md`](AGENTS.md) — Regras operacionais de agentes e fluxo Reversa
