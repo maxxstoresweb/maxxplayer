@@ -1,0 +1,24 @@
+# Vocabulário controlado de area/module/feature (taxonomia de bugs)
+# Semear de _reversa_sdd/architecture.md e domain.md quando existirem.
+
+area:
+  - android-app
+  - smart-catalog
+  - ui-compose
+  - database
+  - network
+
+module:
+  - features/platform
+  - features/search
+  - features/homer
+  - database/dao
+  - engine/catalog
+  - navigation
+
+feature:
+  - plataforma-conteudo
+  - busca-global
+  - home-carregamento
+  - anti-adulto
+  - memory-management
