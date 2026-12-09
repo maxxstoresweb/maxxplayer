@@ -15,6 +15,14 @@
   <strong>UI:</strong> Jetpack Compose + D-Pad / Leanback
 </p>
 
+<p align="center">
+  <img src="https://img.shields.io/badge/Android-API%2021--35-3DDC84?logo=android&logoColor=white" alt="Android API" />
+  <img src="https://img.shields.io/badge/Kotlin-1.9.22-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin" />
+  <img src="https://img.shields.io/badge/Jetpack%20Compose-2024.03-4285F4?logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" />
+  <img src="https://img.shields.io/badge/ABI-armeabi--v7a%20%7C%20arm64--v8a-orange" alt="ABI Splits" />
+  <img src="https://img.shields.io/badge/License-Proprietary-red" alt="Proprietary License" />
+</p>
+
 ---
 
 **MAXX PLAYERS** é um aplicativo nativo para **Android TV** e **TV Box** desenvolvido em **Kotlin** e **Jetpack Compose**, projetado para reprodução de canais ao vivo (Live TV + EPG), filmes, séries, animes, programação infantil, eventos esportivos e catálogos organizados por plataformas de streaming.
@@ -245,3 +253,6 @@ Toda a documentação técnica do projeto está indexada em [`docs/README.md`](d
 - [`.reversa/technical-diary/`](.reversa/technical-diary/INDEX.md) — Diários técnicos dos agentes
 - [`_reversa_bugs/`](_reversa_bugs/README.md) — Registro e rastreabilidade de bugs
 - [`scripts/sync_diaries_and_bugs.sh`](scripts/sync_diaries_and_bugs.sh) — Sincronização em tempo real de diários e bugs (`--watch`) para o repositório Git
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — Padrão de commits, testes e contribuição
+- [`SECURITY.md`](SECURITY.md) — Política de segurança do repositório
+- [`LICENSE`](LICENSE) — Licença proprietária (Todos os direitos reservados)
