@@ -2,13 +2,20 @@ package com.mplayer.pro.services
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.WorkManager
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mock
+import org.mockito.MockedStatic
+import org.mockito.Mockito
 import org.mockito.MockitoAnnotations
 import org.mockito.junit.MockitoJUnitRunner
 import org.mockito.kotlin.*
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * Preservation Property Tests for FileProvider Configuration Bugfix
@@ -24,10 +31,10 @@ import org.mockito.kotlin.*
  * preserving all existing functionality for device blocking, unblocking, uninstall,
  * and other operations.
  */
-@RunWith(MockitoJUnitRunner::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class FileProviderConfigurationPreservationTest {
     
-    @Mock
     private lateinit var mockContext: Context
     
     @Mock
@@ -37,20 +44,34 @@ class FileProviderConfigurationPreservationTest {
     private lateinit var mockEditor: SharedPreferences.Editor
     
     private lateinit var deviceCommandService: DeviceCommandService
+    private lateinit var workManagerStatic: MockedStatic<WorkManager>
     
     @Before
     fun setUp() {
         MockitoAnnotations.openMocks(this)
+        val appContext = ApplicationProvider.getApplicationContext<Context>()
+        val mockWorkManager = Mockito.mock(WorkManager::class.java)
+        workManagerStatic = Mockito.mockStatic(WorkManager::class.java)
+        workManagerStatic.`when`<WorkManager> { WorkManager.getInstance(any()) }.thenReturn(mockWorkManager)
+        mockContext = spy(appContext)
+        doNothing().whenever(mockContext).startActivity(any())
         
         // Setup mock context to return mock SharedPreferences
-        whenever(mockContext.getSharedPreferences("device_state", Context.MODE_PRIVATE))
-            .thenReturn(mockSharedPreferences)
+        doReturn(mockSharedPreferences).whenever(mockContext)
+            .getSharedPreferences("device_state", Context.MODE_PRIVATE)
         
         // Setup mock editor to return itself for chaining
         whenever(mockSharedPreferences.edit()).thenReturn(mockEditor)
         whenever(mockEditor.putBoolean(any(), any())).thenReturn(mockEditor)
         
         deviceCommandService = DeviceCommandService(mockContext)
+    }
+
+    @After
+    fun tearDown() {
+        if (::workManagerStatic.isInitialized) {
+            workManagerStatic.close()
+        }
     }
     
     /**
@@ -124,7 +145,7 @@ class FileProviderConfigurationPreservationTest {
     @Test
     fun testAppUninstallPreservation_UninstallIntentTriggered() {
         // Arrange: Setup mock context to track startActivity calls
-        whenever(mockContext.startActivity(any())).then { }
+        doNothing().whenever(mockContext).startActivity(any())
         
         // Act: Call handleUninstallApp with valid package name (using reflection)
         val method = DeviceCommandService::class.java.getDeclaredMethod(
@@ -155,7 +176,7 @@ class FileProviderConfigurationPreservationTest {
     @Test
     fun testPermissionHandlingPreservation_PermissionsUnaffected() {
         // Arrange: Setup mock to track permission-related calls
-        whenever(mockContext.checkSelfPermission(any())).thenReturn(0)
+        doReturn(0).whenever(mockContext).checkSelfPermission(any())
         
         // Act: Verify that permission checking still works
         val result = mockContext.checkSelfPermission("android.permission.INTERNET")
@@ -241,7 +262,7 @@ class FileProviderConfigurationPreservationTest {
     @Test
     fun testMultipleUninstallPreservation_DifferentPackageNames() {
         // Arrange: Setup mock context
-        whenever(mockContext.startActivity(any())).then { }
+        doNothing().whenever(mockContext).startActivity(any())
         
         // Test data: Different package names
         val packageNames = listOf(
@@ -281,7 +302,7 @@ class FileProviderConfigurationPreservationTest {
     fun testOperationIsolationPreservation_NoInterference() {
         // Arrange: Setup mocks
         whenever(mockEditor.apply()).then { }
-        whenever(mockContext.startActivity(any())).then { }
+        doNothing().whenever(mockContext).startActivity(any())
         
         // Act: Perform blocking operation
         val blockMethod = DeviceCommandService::class.java.getDeclaredMethod("handleBlockCommand")
