@@ -1,0 +1,19 @@
+name: Feature Request
+description: Sugerir uma nova funcionalidade ou melhoria no MAXX PLAYERS
+title: "[FEAT] "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: area
+    attributes:
+      label: Tela / Módulo
+      placeholder: "Ex.: DetailsScreen, CinemaCore HUD, Sports, Settings"
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Descrição da Melhoria
+      placeholder: "Explique o comportamento esperado e o benefício para o usuário de TV."
+    validations:
+      required: true
