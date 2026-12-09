@@ -265,22 +265,22 @@ fun ResumePlaybackDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        // BOTÃO 1: CONTINUAR DE ONDE PAROU
-                        ResumeActionButton(
+                        // BOTÃO 1: CONTINUAR DE ONDE PAROU (estilo oficial DetailActionButton)
+                        com.mplayer.pro.features.details.DetailActionButton(
                             text = "CONTINUAR DE ONDE PAROU",
                             icon = Icons.Default.PlayArrow,
-                            isPrimary = true,
+                            isContinue = true,
                             modifier = Modifier
                                 .weight(1.2f)
                                 .focusRequester(continueFocusRequester),
                             onClick = onResume
                         )
 
-                        // BOTÃO 2: COMEÇAR DO INÍCIO
-                        ResumeActionButton(
+                        // BOTÃO 2: COMEÇAR DO INÍCIO (estilo oficial DetailActionButton)
+                        com.mplayer.pro.features.details.DetailActionButton(
                             text = "COMEÇAR DO INÍCIO",
                             icon = Icons.Default.Replay,
-                            isPrimary = false,
+                            isContinue = false,
                             modifier = Modifier.weight(1f),
                             onClick = onRestart
                         )
