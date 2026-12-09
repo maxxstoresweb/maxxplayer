@@ -1,0 +1,29 @@
+---
+schema_version: 1
+artifact_type: agent
+agent: "reversa"
+investigation: "executar-t001-a-t004-da-feature-0-consults"
+workstream: "20261018-120606-665-reversa-executar-t001-a-t004-da-feature-009-auditoria-login-fhd-com-agentes-oficiais"
+project: maxx_android
+status: analysis
+confidence: confirmed
+created_at: "2026-10-18T12:06:06.665-03:00"
+updated_at: "2026-10-18T12:06:06.665-03:00"
+---
+# Memoria da frente: 20261018-120606-665-reversa-executar-t001-a-t004-da-feature-009-auditoria-login-fhd-com-agentes-oficiais
+
+## Ligado a
+
+- 🟪 [[.reversa/agent-memory/reversa/SELF|Autoconhecimento: reversa]]
+- ⬛ [[_obsidian_memoria/MAPA-MEMORIA|Mapa de memoria do projeto]]
+- Frente canonica: [[.reversa/workstreams/20261018-120606-665-reversa-executar-t001-a-t004-da-feature-009-auditoria-login-fhd-com-agentes-oficiais/WORKSTREAM|20261018-120606-665-reversa-executar-t001-a-t004-da-feature-009-auditoria-login-fhd-com-agentes-oficiais]]
+
+## Contrato
+
+Esta memoria pertence somente a frente identificada acima. Outras sessoes podem consulta-la, mas nao acrescentar entradas, retomar pendencias ou executar proximos passos sem autorizacao explicita do usuario e uma nova frente ligada.
+
+## Partes
+
+```query
+path:.reversa/agent-memory/reversa/executar-t001-a-t004-da-feature-0-consults/workstreams/20261018-120606-665-reversa-executar-t001-a-t004-da-feature-009-auditoria-login-fhd-com-agentes-oficiais file:part-
+```

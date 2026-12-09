@@ -1,0 +1,29 @@
+---
+schema_version: 1
+artifact_type: agent
+agent: "reversa-scout"
+investigation: "investigar-por-que-desenhos-e-con-consults"
+workstream: "20261111-071525-836-reversa-scout-investigar-por-que-desenhos-e-conteudo-kids-estao-aparecendo-na-home-e-no-carrossel-de"
+project: maxx_android
+status: analysis
+confidence: confirmed
+created_at: "2026-11-11T07:15:25.836-03:00"
+updated_at: "2026-11-11T07:15:25.836-03:00"
+---
+# Memoria da frente: 20261111-071525-836-reversa-scout-investigar-por-que-desenhos-e-conteudo-kids-estao-aparecendo-na-home-e-no-carrossel-de
+
+## Ligado a
+
+- 🟪 [[.reversa/agent-memory/reversa-scout/SELF|Autoconhecimento: reversa-scout]]
+- ⬛ [[_obsidian_memoria/MAPA-MEMORIA|Mapa de memoria do projeto]]
+- Frente canonica: [[.reversa/workstreams/20261111-071525-836-reversa-scout-investigar-por-que-desenhos-e-conteudo-kids-estao-aparecendo-na-home-e-no-carrossel-de/WORKSTREAM|20261111-071525-836-reversa-scout-investigar-por-que-desenhos-e-conteudo-kids-estao-aparecendo-na-home-e-no-carrossel-de]]
+
+## Contrato
+
+Esta memoria pertence somente a frente identificada acima. Outras sessoes podem consulta-la, mas nao acrescentar entradas, retomar pendencias ou executar proximos passos sem autorizacao explicita do usuario e uma nova frente ligada.
+
+## Partes
+
+```query
+path:.reversa/agent-memory/reversa-scout/investigar-por-que-desenhos-e-con-consults/workstreams/20261111-071525-836-reversa-scout-investigar-por-que-desenhos-e-conteudo-kids-estao-aparecendo-na-home-e-no-carrossel-de file:part-
+```
