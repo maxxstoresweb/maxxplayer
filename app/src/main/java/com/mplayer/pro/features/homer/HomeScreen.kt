@@ -15,9 +15,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -29,15 +31,25 @@ import com.mplayer.pro.components.BackgroundManager
 import com.mplayer.pro.core.branding.LocalDynamicColors
 import com.mplayer.pro.core.branding.DynamicColorPalette
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
+import com.mplayer.pro.features.details.DetailActionButton
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.mplayer.pro.features.homer.components.ContextualLoading
 import com.mplayer.pro.features.homer.components.CircularCharacterRow
@@ -118,8 +130,13 @@ fun HomeScreen(
     // "platforms_entry" (usada no KIDS como "Explorar por Personagens" — seleção
     // contextual que refiltra as fileiras sem trocar de tela). Default null mantém
     // o comportamento atual da Home NORMAL: onNavigate("platform/$id").
-    onPlatformEntryClick: ((String) -> Unit)? = null
+    onPlatformEntryClick: ((String) -> Unit)? = null,
+    onRemoveContinueWatching: (HomeContentItem) -> Unit = {},
+    onMoveContinueWatching: (HomeContentItem, Int) -> Unit = { _, _ -> },
+    onRemoveFavorite: (HomeContentItem) -> Unit = {},
+    onMoveFavorite: (HomeContentItem, Int) -> Unit = { _, _ -> }
 ) {
+    var pendingPosterAction by remember { mutableStateOf<PendingHomePosterAction?>(null) }
     val panelDc = LocalDynamicColors.current
     // CORES CONTEXTUAIS: accent substituído por contexto (KIDS roxo/ANIME neon);
     // NORMAL preserva o palette do painel. Todos os componentes filhos que leem
@@ -548,6 +565,21 @@ fun HomeScreen(
                                 items = section.items,
                                 icon = getSectionIcon(section.id, section.type, section.title),
                                 onItemClick = { clickResolved(it) },
+                                onItemHoldAction = when (section.type) {
+                                    "continue_watching" -> { item ->
+                                        pendingPosterAction = PendingHomePosterAction(
+                                            item = item,
+                                            listKind = HomePosterListKind.CONTINUE_WATCHING
+                                        )
+                                    }
+                                    "favorites" -> { item ->
+                                        pendingPosterAction = PendingHomePosterAction(
+                                            item = item,
+                                            listKind = HomePosterListKind.FAVORITES
+                                        )
+                                    }
+                                    else -> null
+                                },
                                 onSectionFocus = { activeSection = index },
                                 onItemFocus = { updateFocusedHero(it) },
                                 firstItemFocusRequester = requesterFor(section.id),
@@ -578,9 +610,136 @@ fun HomeScreen(
             }
         }
 
+        pendingPosterAction?.let { pending ->
+            HomePosterActionsDialog(
+                action = pending,
+                onDismiss = { pendingPosterAction = null },
+                onRemove = {
+                    if (pending.listKind == HomePosterListKind.CONTINUE_WATCHING) onRemoveContinueWatching(pending.item)
+                    else onRemoveFavorite(pending.item)
+                    pendingPosterAction = null
+                },
+                onMove = { offset ->
+                    if (pending.listKind == HomePosterListKind.CONTINUE_WATCHING) onMoveContinueWatching(pending.item, offset)
+                    else onMoveFavorite(pending.item, offset)
+                    pendingPosterAction = null
+                }
+            )
+        }
+
         // TopNav removido daqui: o MainActivity monta o TopNav GLOBAL (com foco controlado).
         // Ter 2 TopNavs na Home causava conflito de foco no DPAD_DOWN. Fica apenas o global.
         } // CompositionLocalProvider (palette contextual Kids/Anime)
+    }
+}
+
+private enum class HomePosterListKind { CONTINUE_WATCHING, FAVORITES }
+
+private data class PendingHomePosterAction(
+    val item: HomeContentItem,
+    val listKind: HomePosterListKind
+)
+
+@Composable
+private fun HomePosterActionsDialog(
+    action: PendingHomePosterAction,
+    onDismiss: () -> Unit,
+    onRemove: () -> Unit,
+    onMove: (Int) -> Unit
+) {
+    val accent = LocalDynamicColors.current.focus
+    val firstFocus = remember { FocusRequester() }
+    val isContinue = action.listKind == HomePosterListKind.CONTINUE_WATCHING
+    LaunchedEffect(Unit) {
+        delay(80)
+        runCatching { firstFocus.requestFocus() }
+    }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.78f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth(0.88f)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xFF0E1118))
+                    .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!action.item.posterUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = action.item.posterUrl,
+                            contentDescription = action.item.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.width(80.dp).height(116.dp).clip(RoundedCornerShape(10.dp))
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = if (isContinue) "MAXX PLAYER • CONTINUAR ASSISTINDO" else "MAXX PLAYER • MEUS FAVORITOS",
+                            color = Color.White.copy(alpha = 0.7f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp
+                        )
+                        Text(
+                            text = action.item.title,
+                            color = Color.White,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Black,
+                            maxLines = 2
+                        )
+                        Text(
+                            text = "Escolha uma ação para este título.",
+                            color = Color.White.copy(alpha = 0.65f),
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DetailActionButton(
+                        text = "MOVER AO INÍCIO",
+                        icon = Icons.Default.KeyboardArrowUp,
+                        isContinue = true,
+                        modifier = Modifier.weight(1f).focusRequester(firstFocus),
+                        onClick = { onMove(Int.MIN_VALUE) }
+                    )
+                    DetailActionButton(
+                        text = "EXCLUIR",
+                        icon = Icons.Default.Delete,
+                        modifier = Modifier.weight(1f),
+                        onClick = onRemove
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DetailActionButton(
+                        text = "MOVER ESQUERDA",
+                        icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onMove(-1) }
+                    )
+                    DetailActionButton(
+                        text = "MOVER DIREITA",
+                        icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onMove(1) }
+                    )
+                    DetailActionButton(
+                        text = "FECHAR",
+                        icon = Icons.Default.Close,
+                        modifier = Modifier.weight(1f),
+                        onClick = onDismiss
+                    )
+                }
+            }
+        }
     }
 }
 

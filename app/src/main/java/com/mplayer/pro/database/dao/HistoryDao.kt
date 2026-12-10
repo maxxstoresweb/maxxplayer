@@ -46,4 +46,13 @@ interface HistoryDao {
 
     @Query("DELETE FROM playback_history WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM playback_history WHERE id = :workId OR id LIKE :seriesPrefix")
+    suspend fun deleteByWorkOrSeriesPrefix(workId: String, seriesPrefix: String)
+
+    @Query("SELECT * FROM playback_history ORDER BY lastPlayed DESC")
+    suspend fun getAllHistoryList(): List<HistoryEntity>
+
+    @Query("UPDATE playback_history SET lastPlayed = :lastPlayed WHERE id = :id")
+    suspend fun updateLastPlayed(id: String, lastPlayed: Long)
 }

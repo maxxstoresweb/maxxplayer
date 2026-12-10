@@ -1,9 +1,11 @@
 package com.mplayer.pro.features.homer.components
 
 import android.view.KeyEvent
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,6 +50,7 @@ import com.mplayer.pro.ui.theme.White
  */
 enum class PosterVariant { POSTER, WIDE, CHANNEL }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MaxxPoster(
     title: String,
@@ -64,11 +67,37 @@ fun MaxxPoster(
     onMoveUp: (() -> Boolean)? = null,
     onMoveDown: (() -> Boolean)? = null,
     onItemClick: () -> Unit = {},
+    onHoldAction: (() -> Unit)? = null,
     onFocus: () -> Unit = {}
 ) {
     val dc = LocalDynamicColors.current
     var focused by remember { mutableStateOf(false) }
+    var isHoldingOk by remember { mutableStateOf(false) }
+    var holdProgress by remember { mutableStateOf(0f) }
+    var holdTriggered by remember { mutableStateOf(false) }
     val isRanked = rank != null
+
+    LaunchedEffect(isHoldingOk, onHoldAction) {
+        if (isHoldingOk && onHoldAction != null) {
+            val startMs = System.currentTimeMillis()
+            while (isHoldingOk) {
+                val elapsed = System.currentTimeMillis() - startMs
+                if (elapsed >= 250L) {
+                    holdProgress = ((elapsed - 250f) / 2750f).coerceIn(0.04f, 1f)
+                }
+                if (elapsed >= 3000L) {
+                    holdTriggered = true
+                    isHoldingOk = false
+                    holdProgress = 0f
+                    onHoldAction.invoke()
+                    break
+                }
+                kotlinx.coroutines.delay(50L)
+            }
+        } else {
+            holdProgress = 0f
+        }
+    }
 
     val (width, height) = when (variant) {
         // Valores EXATOS da HOME WEB (page.module.css / globals.css):
@@ -89,11 +118,42 @@ fun MaxxPoster(
                     focused = true
                     SoundManager.play("focus")
                     onFocus()
-                } else focused = false
+                } else {
+                    focused = false
+                    isHoldingOk = false
+                    holdProgress = 0f
+                    holdTriggered = false
+                }
             }
             .onPreviewKeyEvent { event ->
-                if (event.nativeKeyEvent.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
-                when (event.nativeKeyEvent.keyCode) {
+                val native = event.nativeKeyEvent
+                if (onHoldAction != null && (native.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+                    native.keyCode == KeyEvent.KEYCODE_ENTER ||
+                    native.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+                    when (native.action) {
+                        KeyEvent.ACTION_DOWN -> {
+                            if (!isHoldingOk) {
+                                holdTriggered = false
+                                holdProgress = 0f
+                                isHoldingOk = true
+                            }
+                            return@onPreviewKeyEvent true
+                        }
+                        KeyEvent.ACTION_UP -> {
+                            val triggered = holdTriggered
+                            val wasHolding = isHoldingOk
+                            isHoldingOk = false
+                            holdProgress = 0f
+                            holdTriggered = false
+                            if (!triggered && wasHolding) {
+                                onItemClick()
+                            }
+                            return@onPreviewKeyEvent true
+                        }
+                    }
+                }
+                if (native.action != KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
+                when (native.keyCode) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> isFirstInRow
                     KeyEvent.KEYCODE_DPAD_RIGHT -> isLastInRow
                     KeyEvent.KEYCODE_DPAD_UP -> onMoveUp?.invoke() ?: false
@@ -118,7 +178,16 @@ fun MaxxPoster(
                     shape = RoundedCornerShape(if (isRanked) 14.dp else 12.dp)
                 )
                 .background(if (isRanked) Color(0xFF1A1A1A) else Color(0xFF0D0D0D)) // Web: ranked #1a1a1a / standard #0D0D0D
-                .clickable { onItemClick() }
+                .then(
+                    if (onHoldAction != null) {
+                        Modifier.combinedClickable(
+                            onClick = { onItemClick() },
+                            onLongClick = { onHoldAction.invoke() }
+                        )
+                    } else {
+                        Modifier.clickable { onItemClick() }
+                    }
+                )
         ) {
             if (!imageUrl.isNullOrBlank()) {
                 val context = LocalContext.current
@@ -235,6 +304,41 @@ fun MaxxPoster(
                     contentAlignment = Alignment.Center
                 ) {
                     Text("▶", fontSize = 36.sp, color = Color.White)
+                }
+            }
+
+            // Feedback visual ao segurar OK por 3s (Continuar Assistindo / Favoritos)
+            if (holdProgress > 0f && onHoldAction != null) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .background(Color(0xD90E1118))
+                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "OPÇÕES ${(holdProgress * 100).toInt().coerceIn(1, 100)}%",
+                        color = Color.White,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 0.6.sp
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Color.White.copy(alpha = 0.22f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(holdProgress)
+                                .background(dc.focus)
+                        )
+                    }
                 }
             }
 

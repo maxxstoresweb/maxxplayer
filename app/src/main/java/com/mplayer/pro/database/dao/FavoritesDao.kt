@@ -12,6 +12,12 @@ interface FavoritesDao {
     @Query("SELECT * FROM favorites WHERE profile_id = :profileId ORDER BY addedAt DESC")
     fun getAllFavorites(profileId: Int): Flow<List<FavoritesEntity>>
 
+    @Query("SELECT * FROM favorites WHERE profile_id = :profileId ORDER BY addedAt DESC")
+    suspend fun getAllFavoritesList(profileId: Int): List<FavoritesEntity>
+
+    @Query("UPDATE favorites SET addedAt = :addedAt WHERE profile_id = :profileId AND (canonical_key = :keyOrId OR id = :keyOrId)")
+    suspend fun updateAddedAt(profileId: Int, keyOrId: String, addedAt: Long)
+
     @Query("SELECT * FROM favorites ORDER BY addedAt DESC")
     fun getAllFavoritesLegacy(): Flow<List<FavoritesEntity>>
 

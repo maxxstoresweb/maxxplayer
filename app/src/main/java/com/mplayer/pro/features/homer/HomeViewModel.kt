@@ -2188,6 +2188,103 @@ class HomeViewModel : ViewModel(), DIAware {
         }
     }
 
+    fun removeFromContinueWatching(item: HomeContentItem) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                db.historyDao().deleteByWorkOrSeriesPrefix(item.id, "${item.id}-ep-%")
+            }.onFailure { e ->
+                Log.e("HomeViewModel", "❌ Falha ao remover de Continuar Assistindo (${item.id})", e)
+            }
+        }
+    }
+
+    fun moveContinueWatchingItem(item: HomeContentItem, moveOffset: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val currentList = _uiState.value.continueWatching.toMutableList()
+                val idx = currentList.indexOfFirst { it.id == item.id }
+                if (idx < 0 || currentList.size < 2) return@launch
+                val targetIdx = computeTargetIndex(idx, currentList.size, moveOffset)
+                if (idx == targetIdx) return@launch
+
+                val moved = currentList.removeAt(idx)
+                currentList.add(targetIdx, moved)
+
+                val allHistory = db.historyDao().getAllHistoryList()
+                val baseTs = maxOf(
+                    System.currentTimeMillis(),
+                    allHistory.maxOfOrNull { it.lastPlayed } ?: 0L
+                ) + 10_000L
+
+                currentList.forEachIndexed { rankIndex, work ->
+                    val targetTs = baseTs - (rankIndex * 1000L)
+                    val workEntities = allHistory.filter { entity ->
+                        entity.id == work.id || entity.id.startsWith("${work.id}-ep-")
+                    }
+                    val latest = workEntities.maxByOrNull { it.lastPlayed }
+                    workEntities.forEach { entity ->
+                        val updatedTs = if (entity.id == latest?.id) {
+                            targetTs
+                        } else {
+                            minOf(entity.lastPlayed, targetTs - 1L)
+                        }
+                        db.historyDao().updateLastPlayed(entity.id, updatedTs)
+                    }
+                }
+            }.onFailure { e ->
+                Log.e("HomeViewModel", "❌ Falha ao mover em Continuar Assistindo (${item.id})", e)
+            }
+        }
+    }
+
+    fun removeFromFavorites(item: HomeContentItem) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val profileId = com.mplayer.pro.core.utils.SessionManager.getEffectiveProfileId()
+                favoritesRepository.removeFavorite(profileId, item.id)
+            }.onFailure { e ->
+                Log.e("HomeViewModel", "❌ Falha ao remover favorito (${item.id})", e)
+            }
+        }
+    }
+
+    fun moveFavoriteItem(item: HomeContentItem, moveOffset: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val profileId = com.mplayer.pro.core.utils.SessionManager.getEffectiveProfileId()
+                val currentEntities = favoritesRepository.getAllFavoritesList(profileId).toMutableList()
+                val idx = currentEntities.indexOfFirst {
+                    it.id == item.id || it.canonicalKey == item.id
+                }
+                if (idx < 0 || currentEntities.size < 2) return@launch
+                val targetIdx = computeTargetIndex(idx, currentEntities.size, moveOffset)
+                if (idx == targetIdx) return@launch
+
+                val moved = currentEntities.removeAt(idx)
+                currentEntities.add(targetIdx, moved)
+
+                val baseTs = maxOf(
+                    System.currentTimeMillis(),
+                    currentEntities.maxOfOrNull { it.addedAt } ?: 0L
+                ) + 10_000L
+
+                currentEntities.forEachIndexed { rankIndex, entity ->
+                    favoritesRepository.updateAddedAt(
+                        profileId = profileId,
+                        keyOrId = entity.canonicalKey,
+                        addedAt = baseTs - (rankIndex * 1000L)
+                    )
+                }
+            }.onFailure { e ->
+                Log.e("HomeViewModel", "❌ Falha ao mover favorito (${item.id})", e)
+            }
+        }
+    }
+
+    private fun computeTargetIndex(currentIndex: Int, size: Int, moveOffset: Int): Int {
+        return if (moveOffset == Int.MIN_VALUE) 0 else (currentIndex + moveOffset).coerceIn(0, size - 1)
+    }
+
     private data class HomeBootstrap(
         val fastState: HomeUiState,
         val shouldRefreshCatalogInBackground: Boolean

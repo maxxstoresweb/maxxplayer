@@ -72,9 +72,16 @@ import android.util.Log
 import androidx.compose.runtime.collectAsState
 import com.mplayer.pro.components.plans.PlansAccountDialog
 import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.ui.graphics.Color
+import com.mplayer.pro.core.branding.LocalDynamicColors
 import com.mplayer.pro.core.components.CinemaCoreVolumeHud
 import com.mplayer.pro.core.volume.VolumeController
 import com.mplayer.pro.core.volume.VolumeDirection
+import com.mplayer.pro.features.details.DetailActionButton
 
 
 class MainActivity : ComponentActivity() {
@@ -138,6 +145,7 @@ class MainActivity : ComponentActivity() {
                                         // fiel ao Web SettingsDrawer (overlay), em vez de navegar para uma tela cheia.
                                         // A engrenagem da TopNav seta true; o Drawer overlay renderiza por cima (Home viva atrás).
                                         var settingsDrawerOpen by remember { mutableStateOf(false) }
+                                        var showExitConfirmDialog by remember { mutableStateOf(false) }
                                         var globalExpirationRemainingMs by remember { mutableStateOf(SessionManager.getPanelEntitlementRemainingMs()) }
                                         var globalExpirationDialogOpen by remember {
                                             mutableStateOf(
@@ -223,6 +231,21 @@ class MainActivity : ComponentActivity() {
                     var sharedTvViewModelRef by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.mplayer.pro.features.tv.LiveTvViewModel?>(null) }
                     val tvViewMode = sharedTvViewModelRef?.viewMode?.collectAsState()?.value ?: com.mplayer.pro.features.tv.LiveTvViewMode.HOME_PREVIEW
 
+                    // Interceptação global de saída (BackHandler antes do NavHost: telas internas/pilha fazem pop primeiro;
+                    // ao atingir a raiz em qualquer tela, abre o popup de confirmação de saída do aplicativo).
+                    BackHandler(
+                        enabled = currentRoute != Screen.Splash.route &&
+                            !settingsDrawerOpen &&
+                            !globalExpirationDialogOpen &&
+                            !showExitConfirmDialog
+                    ) {
+                        if (currentRoute == Screen.Home.route || navController.previousBackStackEntry == null) {
+                            showExitConfirmDialog = true
+                        } else if (!navController.popBackStack()) {
+                            showExitConfirmDialog = true
+                        }
+                    }
+
                     // NavHost ocupa TODA a tela (incluindo a área atrás do TopNav)
                     
                     NavHost(
@@ -282,6 +305,13 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         composable(Screen.Home.route) {
+                                                    BackHandler(
+                                                        enabled = !settingsDrawerOpen &&
+                                                            !globalExpirationDialogOpen &&
+                                                            !showExitConfirmDialog
+                                                    ) {
+                                                        showExitConfirmDialog = true
+                                                    }
                                                     val homeViewModel: HomeViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
                                                     val homeState by homeViewModel.uiState.collectAsState()
                                                     val homeIsLoading by homeViewModel.isLoading.collectAsState()
@@ -295,6 +325,10 @@ class MainActivity : ComponentActivity() {
                                                                                                             isLoading = homeIsLoading,
                                                                                                             errorMessage = homeError,
                                                                                                             onRetry = { homeViewModel.loadHome() },
+                                                                                                            onRemoveContinueWatching = { homeViewModel.removeFromContinueWatching(it) },
+                                                                                                            onMoveContinueWatching = { it, offset -> homeViewModel.moveContinueWatchingItem(it, offset) },
+                                                                                                            onRemoveFavorite = { homeViewModel.removeFromFavorites(it) },
+                                                                                                            onMoveFavorite = { it, offset -> homeViewModel.moveFavoriteItem(it, offset) },
                                                                                                             onNavigate = { navController.navigate(it) },
                                                                                                             onItemClick = { item ->
                                                                                                                                                     val type = if (item.type == "SERIES") "SERIES" else "MOVIE"
@@ -673,11 +707,15 @@ class MainActivity : ComponentActivity() {
                                     // VUPT-GUARD (2026-10-13, frente 165114 / handoff 695): o BACK físico
                                     // da TV (caminho principal do controle) chegava aqui com navigate()
                                     // SEM opções — empilhava/recriava a Home e o vupt-guard não disparava.
-                                    // Mesmo padrão do pill HOME: preserva o backstack entry da Home.
-                                    navController.navigate(Screen.Home.route) {
-                                        popUpTo(Screen.Home.route) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
+                                    // Se LiveTV for a raiz (sem backstack anterior), abre confirmação de saída.
+                                    if (navController.previousBackStackEntry == null) {
+                                        showExitConfirmDialog = true
+                                    } else {
+                                        navController.navigate(Screen.Home.route) {
+                                            popUpTo(Screen.Home.route) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
                                     }
                                 }
                             )
@@ -962,6 +1000,7 @@ if ((currentRoute in topNavRoutes || isTvHomePreview) && !hideTopNavForMedia) {
                                                 // ── Settings Drawer (overlay modal sobre a tela atual, fiel ao Web) ──
                                                 // Renderiza por CIMA de tudo (zIndex alto) mantendo a Home viva atrás.
                                                 if (settingsDrawerOpen) {
+                                                    BackHandler { settingsDrawerOpen = false }
                                                     com.mplayer.pro.features.settings.SettingsScreen(
                                                         onLogout = {
                                                             com.mplayer.pro.core.utils.SessionManager.clearSession()
@@ -1052,6 +1091,16 @@ if ((currentRoute in topNavRoutes || isTvHomePreview) && !hideTopNavForMedia) {
                                                     )
                                                 }
 
+                                                if (showExitConfirmDialog) {
+                                                    ExitAppDialog(
+                                                        onStay = { showExitConfirmDialog = false },
+                                                        onConfirmExit = {
+                                                            showExitConfirmDialog = false
+                                                            finish()
+                                                        }
+                                                    )
+                                                }
+
                                                 // ── CINEMACORE VOLUME HUD GLOBAL (MAXX PLAYER) ─────────────────
                                                 val volumeState by volumeController.volumeState.collectAsState()
                                                 CinemaCoreVolumeHud(
@@ -1127,6 +1176,107 @@ private fun ExpirationCountdownChip(
             fontSize = 12.sp,
             fontWeight = FontWeight.Black
         )
+    }
+}
+
+@Composable
+private fun ExitAppDialog(
+    onStay: () -> Unit,
+    onConfirmExit: () -> Unit
+) {
+    val accent = LocalDynamicColors.current.focus
+    val stayFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        delay(80)
+        runCatching { stayFocusRequester.requestFocus() }
+    }
+
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onStay,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.78f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 560.dp)
+                    .fillMaxWidth(0.86f)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xFF0E1118))
+                    .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(accent)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "SAIR",
+                            color = Color.Black,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.sp
+                        )
+                    }
+                    Text(
+                        text = "MAXX PLAYER • CONFIRMAÇÃO",
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Deseja realmente sair do aplicativo?",
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                    Text(
+                        text = "Você pode continuar assistindo ou encerrar o MAXX PLAYER agora.",
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    DetailActionButton(
+                        text = "CONTINUAR ASSISTINDO",
+                        icon = Icons.Default.PlayArrow,
+                        isContinue = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(stayFocusRequester),
+                        onClick = onStay
+                    )
+                    DetailActionButton(
+                        text = "SAIR DO APP",
+                        icon = Icons.AutoMirrored.Filled.ExitToApp,
+                        isContinue = false,
+                        modifier = Modifier.weight(1f),
+                        onClick = onConfirmExit
+                    )
+                }
+            }
+        }
     }
 }
 

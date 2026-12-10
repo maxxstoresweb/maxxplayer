@@ -28,6 +28,14 @@ class FavoritesRepository(private val favoritesDao: FavoritesDao) {
         favoritesDao.deleteByAny(profileId, canonicalKey)
     }
 
+    suspend fun getAllFavoritesList(profileId: Int): List<FavoritesEntity> {
+        return favoritesDao.getAllFavoritesList(profileId)
+    }
+
+    suspend fun updateAddedAt(profileId: Int, keyOrId: String, addedAt: Long) {
+        favoritesDao.updateAddedAt(profileId, keyOrId, addedAt)
+    }
+
     suspend fun isFavorite(profileId: Int, canonicalKey: String): Boolean {
         return favoritesDao.isFavoriteByAny(profileId, canonicalKey) > 0
     }

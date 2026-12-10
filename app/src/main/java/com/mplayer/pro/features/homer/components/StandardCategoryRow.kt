@@ -24,6 +24,7 @@ fun StandardCategoryRow(
     landscape: Boolean = false,
     icon: ImageVector? = null,
     onItemClick: (HomeContentItem) -> Unit = {},
+    onItemHoldAction: ((HomeContentItem) -> Unit)? = null,
     onSectionFocus: () -> Unit = {},
     onItemFocus: (HomeContentItem) -> Unit = {},
     firstItemFocusRequester: FocusRequester? = null,
@@ -56,6 +57,7 @@ fun StandardCategoryRow(
                     onMoveUp = onMoveUp,
                     onMoveDown = onMoveDown,
                     onItemClick = { onItemClick(item) },
+                    onHoldAction = onItemHoldAction?.let { handler -> { handler(item) } },
                     onFocus = {
                         onSectionFocus()
                         onItemFocus(item)
