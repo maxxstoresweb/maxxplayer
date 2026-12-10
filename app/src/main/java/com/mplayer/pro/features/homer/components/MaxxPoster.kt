@@ -75,21 +75,24 @@ fun MaxxPoster(
     var isHoldingOk by remember { mutableStateOf(false) }
     var holdProgress by remember { mutableStateOf(0f) }
     var holdTriggered by remember { mutableStateOf(false) }
+    val currentOnHoldAction by rememberUpdatedState(onHoldAction)
+    val currentOnItemClick by rememberUpdatedState(onItemClick)
     val isRanked = rank != null
 
-    LaunchedEffect(isHoldingOk, onHoldAction) {
-        if (isHoldingOk && onHoldAction != null) {
+    LaunchedEffect(isHoldingOk) {
+        val action = currentOnHoldAction
+        if (isHoldingOk && action != null) {
             val startMs = System.currentTimeMillis()
             while (isHoldingOk) {
                 val elapsed = System.currentTimeMillis() - startMs
-                if (elapsed >= 250L) {
-                    holdProgress = ((elapsed - 250f) / 2750f).coerceIn(0.04f, 1f)
+                if (elapsed >= 120L) {
+                    holdProgress = ((elapsed - 120f) / 2880f).coerceIn(0.04f, 1f)
                 }
                 if (elapsed >= 3000L) {
                     holdTriggered = true
                     isHoldingOk = false
                     holdProgress = 0f
-                    onHoldAction.invoke()
+                    currentOnHoldAction?.invoke()
                     break
                 }
                 kotlinx.coroutines.delay(50L)
@@ -127,11 +130,15 @@ fun MaxxPoster(
             }
             .onPreviewKeyEvent { event ->
                 val native = event.nativeKeyEvent
-                if (onHoldAction != null && (native.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+                val isOkKey = native.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
                     native.keyCode == KeyEvent.KEYCODE_ENTER ||
-                    native.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)) {
+                    native.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER ||
+                    native.keyCode == KeyEvent.KEYCODE_BUTTON_A ||
+                    native.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT
+                if (currentOnHoldAction != null && isOkKey) {
                     when (native.action) {
                         KeyEvent.ACTION_DOWN -> {
+                            if (holdTriggered) return@onPreviewKeyEvent true
                             if (!isHoldingOk) {
                                 holdTriggered = false
                                 holdProgress = 0f
@@ -146,7 +153,7 @@ fun MaxxPoster(
                             holdProgress = 0f
                             holdTriggered = false
                             if (!triggered && wasHolding) {
-                                onItemClick()
+                                currentOnItemClick()
                             }
                             return@onPreviewKeyEvent true
                         }
