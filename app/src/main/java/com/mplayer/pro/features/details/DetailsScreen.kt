@@ -465,11 +465,13 @@ fun DetailsScreenContent(
 
     val defaultShelf = when {
         hasEpisodes -> ShelfKind.Episodes
+        collectionItems.size > 1 -> ShelfKind.Collection
         hasRecs -> ShelfKind.Recommendations
         else -> ShelfKind.Cast
     }
     val activeShelf = when (currentShelf) {
         ShelfKind.Episodes -> if (hasEpisodes) ShelfKind.Episodes else defaultShelf
+        ShelfKind.Collection -> if (collectionItems.size > 1) ShelfKind.Collection else defaultShelf
         ShelfKind.Recommendations -> if (hasRecs) ShelfKind.Recommendations else defaultShelf
         ShelfKind.Cast -> if (hasCast) ShelfKind.Cast else defaultShelf
     }
@@ -545,6 +547,7 @@ fun DetailsScreenContent(
     fun requestShelf(kind: ShelfKind): Boolean {
         val canOpen = when (kind) {
             ShelfKind.Episodes -> hasEpisodes
+            ShelfKind.Collection -> showCollection
             ShelfKind.Recommendations -> hasRecs
             ShelfKind.Cast -> hasCast
         }
@@ -875,12 +878,13 @@ fun DetailsScreenContent(
                 Spacer(Modifier.height(14.dp))
 
                 // ── Action Row e Seletor Flutuante (Largura Plena, 100% visível, sem corte) ──
-                val targetDownFocus = when {
-                    showEpisodes && hasSeasons -> seasonRowFocus
-                    showEpisodes -> episodeRowFocus
-                    showRecs -> recRowFocus
-                    showCast -> castRowFocus
-                    else -> FocusRequester.Default
+                val downShelfTarget: Triple<ShelfKind, FocusRequester, Int>? = when {
+                    showEpisodes && hasSeasons -> Triple(ShelfKind.Episodes, seasonRowFocus, 0)
+                    showEpisodes -> Triple(ShelfKind.Episodes, episodeRowFocus, 1)
+                    showCollection -> Triple(ShelfKind.Collection, collectionRowFocus, 0)
+                    showRecs -> Triple(ShelfKind.Recommendations, recRowFocus, 0)
+                    showCast -> Triple(ShelfKind.Cast, castRowFocus, 0)
+                    else -> null
                 }
 
                 Box(
@@ -948,16 +952,36 @@ fun DetailsScreenContent(
                             }
                         }
                         .focusProperties {
-                            if (qualityOptions.isNotEmpty()) {
+                            if (isSelectorVisible) {
                                 up = qualityFocusRequesters.getOrNull(selectedQualityIndex)
                                     ?: qualityFocusRequesters.firstOrNull()
                                     ?: FocusRequester.Default
                             }
-                            down = targetDownFocus
                         }
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onPreviewKeyEvent { event ->
+                                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                                    val target = downShelfTarget
+                                    if (target != null) {
+                                        requestShelf(target.first)
+                                        coroutineScope.launch {
+                                            if (listState.firstVisibleItemIndex != target.third) {
+                                                runCatching { listState.animateScrollToItem(target.third) }
+                                                kotlinx.coroutines.delay(70)
+                                            }
+                                            if (runCatching { target.second.requestFocus() }.isFailure) {
+                                                runCatching { listState.animateScrollToItem(target.third) }
+                                                kotlinx.coroutines.delay(80)
+                                                runCatching { target.second.requestFocus() }
+                                            }
+                                        }
+                                        true
+                                    } else false
+                                } else false
+                            },
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1106,7 +1130,6 @@ fun DetailsScreenContent(
                                                 focusState = null
                                             }
                                         }
-                                        .focusProperties { down = targetDownFocus }
                                 )
                             }
 
@@ -1125,7 +1148,6 @@ fun DetailsScreenContent(
                                             focusState = null
                                         }
                                     }
-                                    .focusProperties { down = targetDownFocus }
                             )
                         }
 
@@ -1145,7 +1167,6 @@ fun DetailsScreenContent(
                                             focusState = null
                                         }
                                     }
-                                    .focusProperties { down = targetDownFocus }
                             )
                         }
 
@@ -1168,7 +1189,6 @@ fun DetailsScreenContent(
                                             focusState = null
                                         }
                                     }
-                                    .focusProperties { down = targetDownFocus }
                             )
                         }
 
@@ -1186,7 +1206,6 @@ fun DetailsScreenContent(
                                         focusState = null
                                     }
                                 }
-                                .focusProperties { down = targetDownFocus }
                         )
 
                         if (availableServers.isNotEmpty()) {
@@ -1205,7 +1224,6 @@ fun DetailsScreenContent(
                                             focusState = null
                                         }
                                     }
-                                    .focusProperties { down = targetDownFocus }
                             )
                         }
 
@@ -1223,7 +1241,6 @@ fun DetailsScreenContent(
                                         focusState = null
                                     }
                                 }
-                                .focusProperties { down = targetDownFocus }
                         )
 
                         DetailActionButton(
@@ -1240,7 +1257,6 @@ fun DetailsScreenContent(
                                         focusState = null
                                     }
                                 }
-                                .focusProperties { down = targetDownFocus }
                         )
 
                         val hasFeedback = userFeedback.reaction.isNotBlank() ||
@@ -1270,7 +1286,6 @@ fun DetailsScreenContent(
                                         focusState = null
                                     }
                                 }
-                                .focusProperties { down = targetDownFocus }
                         )
 
                         DetailActionButton(
@@ -1287,7 +1302,6 @@ fun DetailsScreenContent(
                                         focusState = null
                                     }
                                 }
-                                .focusProperties { down = targetDownFocus }
                         )
                         } // fim do carrossel de ações
                     }
@@ -1340,16 +1354,18 @@ fun DetailsScreenContent(
                                         modifier = Modifier
                                             .then(if (isAnchorSeason) Modifier.focusRequester(seasonRowFocus) else Modifier)
                                             .onFocusChanged { seasonFocused = it.isFocused || it.hasFocus }
-                                            .focusProperties {
-                                                up = actionRowFocusTarget
-                                                down = episodeRowFocus
-                                            }
                                             .onPreviewKeyEvent { event ->
                                                 if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
                                                     coroutineScope.launch { runCatching { actionRowFocusTarget.requestFocus() } }
                                                     true
                                                 } else if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-                                                    coroutineScope.launch { runCatching { episodeRowFocus.requestFocus() } }
+                                                    coroutineScope.launch {
+                                                        if (runCatching { episodeRowFocus.requestFocus() }.isFailure) {
+                                                            runCatching { listState.animateScrollToItem(1) }
+                                                            kotlinx.coroutines.delay(70)
+                                                            runCatching { episodeRowFocus.requestFocus() }
+                                                        }
+                                                    }
                                                     true
                                                 } else false
                                             }
@@ -1403,9 +1419,20 @@ fun DetailsScreenContent(
                                 onClick = {
                                     onMarkSeasonWatched(seasonEntries, !allSeasonWatched)
                                 },
-                                modifier = Modifier.focusProperties {
-                                    up = actionRowFocusTarget
-                                    down = episodeRowFocus
+                                modifier = Modifier.onPreviewKeyEvent { event ->
+                                    if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
+                                        coroutineScope.launch { runCatching { actionRowFocusTarget.requestFocus() } }
+                                        true
+                                    } else if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                                        coroutineScope.launch {
+                                            if (runCatching { episodeRowFocus.requestFocus() }.isFailure) {
+                                                runCatching { listState.animateScrollToItem(1) }
+                                                kotlinx.coroutines.delay(70)
+                                                runCatching { episodeRowFocus.requestFocus() }
+                                            }
+                                        }
+                                        true
+                                    } else false
                                 }
                             )
                         }
@@ -1475,27 +1502,32 @@ fun DetailsScreenContent(
                                 },
                                 modifier = Modifier
                                     .then(if (index == 0) Modifier.focusRequester(episodeRowFocus) else Modifier)
-                                    .focusProperties {
-                                        up = if (hasSeasons) seasonRowFocus else actionRowFocusTarget
-                                        if (hasRecs) down = recRowFocus else if (hasCast) down = castRowFocus
-                                    }
                                     .onPreviewKeyEvent { event ->
                                         if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
                                             coroutineScope.launch {
-                                                runCatching { (if (hasSeasons) seasonRowFocus else actionRowFocusTarget).requestFocus() }
+                                                val targetUp = if (hasSeasons) seasonRowFocus else actionRowFocusTarget
+                                                if (runCatching { targetUp.requestFocus() }.isFailure) {
+                                                    runCatching { listState.animateScrollToItem(0) }
+                                                    kotlinx.coroutines.delay(70)
+                                                    runCatching { targetUp.requestFocus() }
+                                                }
                                             }
                                             true
                                         } else if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                                            val colIdx = if (showEpisodes) 3 else 0
+                                            val recIdx = colIdx + if (showCollection) 3 else 0
+                                            val castIdx = recIdx + if (hasRecs) 3 else 0
                                             val targetShelf = when {
-                                                hasRecs -> ShelfKind.Recommendations to recRowFocus
-                                                hasCast -> ShelfKind.Cast to castRowFocus
+                                                showCollection -> Triple(ShelfKind.Collection, collectionRowFocus, colIdx)
+                                                hasRecs -> Triple(ShelfKind.Recommendations, recRowFocus, recIdx)
+                                                hasCast -> Triple(ShelfKind.Cast, castRowFocus, castIdx)
                                                 else -> null
                                             }
                                             if (targetShelf != null) {
                                                 requestShelf(targetShelf.first)
                                                 coroutineScope.launch {
-                                                    runCatching { listState.animateScrollToItem(3) }
-                                                    kotlinx.coroutines.delay(60)
+                                                    runCatching { listState.animateScrollToItem(targetShelf.third) }
+                                                    kotlinx.coroutines.delay(70)
                                                     runCatching { targetShelf.second.requestFocus() }
                                                 }
                                                 true
@@ -1549,9 +1581,46 @@ fun DetailsScreenContent(
                                 },
                                 modifier = Modifier
                                     .then(if (index == 0) Modifier.focusRequester(collectionRowFocus) else Modifier)
-                                    .focusProperties {
-                                        up = if (hasEpisodes) episodeRowFocus else actionRowFocusTarget
-                                        down = if (hasRecs) recRowFocus else if (hasCast) castRowFocus else FocusRequester.Default
+                                    .onPreviewKeyEvent { event ->
+                                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
+                                            if (hasEpisodes) {
+                                                requestShelf(ShelfKind.Episodes)
+                                                coroutineScope.launch {
+                                                    runCatching { listState.animateScrollToItem(0) }
+                                                    kotlinx.coroutines.delay(70)
+                                                    runCatching { episodeRowFocus.requestFocus() }
+                                                }
+                                            } else {
+                                                coroutineScope.launch {
+                                                    runCatching { actionRowFocusTarget.requestFocus() }
+                                                }
+                                            }
+                                            true
+                                        } else if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                                            val recIdx = (if (showEpisodes) 3 else 0) + 3
+                                            val castIdx = recIdx + if (hasRecs) 3 else 0
+                                            when {
+                                                hasRecs -> {
+                                                    requestShelf(ShelfKind.Recommendations)
+                                                    coroutineScope.launch {
+                                                        runCatching { listState.animateScrollToItem(recIdx) }
+                                                        kotlinx.coroutines.delay(70)
+                                                        runCatching { recRowFocus.requestFocus() }
+                                                    }
+                                                    true
+                                                }
+                                                hasCast -> {
+                                                    requestShelf(ShelfKind.Cast)
+                                                    coroutineScope.launch {
+                                                        runCatching { listState.animateScrollToItem(castIdx) }
+                                                        kotlinx.coroutines.delay(70)
+                                                        runCatching { castRowFocus.requestFocus() }
+                                                    }
+                                                    true
+                                                }
+                                                else -> false
+                                            }
+                                        } else false
                                     }
                                     .padding(top = 8.dp)
                             )
@@ -1595,28 +1664,30 @@ fun DetailsScreenContent(
                                 },
                                 modifier = Modifier
                                     .then(if (index == 0) Modifier.focusRequester(recRowFocus) else Modifier)
-                                    .focusProperties {
-                                        if (hasEpisodes) {
-                                            up = episodeRowFocus
-                                        } else {
-                                            up = actionRowFocusTarget
-                                        }
-                                        if (hasCast) {
-                                            down = castRowFocus
-                                        }
-                                    }
                                     .onPreviewKeyEvent { event ->
                                         if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
-                                            if (hasEpisodes) {
-                                                requestShelf(ShelfKind.Episodes)
-                                                coroutineScope.launch {
-                                                    runCatching { listState.animateScrollToItem(0) }
-                                                    kotlinx.coroutines.delay(60)
-                                                    runCatching { episodeRowFocus.requestFocus() }
+                                            val colIdx = if (hasEpisodes) 3 else 0
+                                            when {
+                                                showCollection -> {
+                                                    requestShelf(ShelfKind.Collection)
+                                                    coroutineScope.launch {
+                                                        runCatching { listState.animateScrollToItem(colIdx) }
+                                                        kotlinx.coroutines.delay(70)
+                                                        runCatching { collectionRowFocus.requestFocus() }
+                                                    }
                                                 }
-                                            } else {
-                                                coroutineScope.launch {
-                                                    runCatching { actionRowFocusTarget.requestFocus() }
+                                                hasEpisodes -> {
+                                                    requestShelf(ShelfKind.Episodes)
+                                                    coroutineScope.launch {
+                                                        runCatching { listState.animateScrollToItem(0) }
+                                                        kotlinx.coroutines.delay(70)
+                                                        runCatching { episodeRowFocus.requestFocus() }
+                                                    }
+                                                }
+                                                else -> {
+                                                    coroutineScope.launch {
+                                                        runCatching { actionRowFocusTarget.requestFocus() }
+                                                    }
                                                 }
                                             }
                                             true
@@ -1624,9 +1695,9 @@ fun DetailsScreenContent(
                                             if (hasCast) {
                                                 requestShelf(ShelfKind.Cast)
                                                 coroutineScope.launch {
-                                                    val castIdx = if (hasEpisodes) 6 else 3
+                                                    val castIdx = (if (hasEpisodes) 3 else 0) + (if (showCollection) 3 else 0) + 3
                                                     runCatching { listState.animateScrollToItem(castIdx) }
-                                                    kotlinx.coroutines.delay(60)
+                                                    kotlinx.coroutines.delay(70)
                                                     runCatching { castRowFocus.requestFocus() }
                                                 }
                                                 true
@@ -1677,35 +1748,39 @@ fun DetailsScreenContent(
                                 },
                                 modifier = Modifier
                                     .then(if (index == 0) Modifier.focusRequester(castRowFocus) else Modifier)
-                                    .focusProperties {
-                                        if (hasRecs) {
-                                            up = recRowFocus
-                                        } else if (hasEpisodes) {
-                                            up = episodeRowFocus
-                                        } else {
-                                            up = actionRowFocusTarget
-                                        }
-                                    }
                                     .onPreviewKeyEvent { event ->
                                         if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
-                                            if (hasRecs) {
-                                                requestShelf(ShelfKind.Recommendations)
-                                                coroutineScope.launch {
-                                                    val recIdx = if (hasEpisodes) 3 else 0
-                                                    runCatching { listState.animateScrollToItem(recIdx) }
-                                                    kotlinx.coroutines.delay(60)
-                                                    runCatching { recRowFocus.requestFocus() }
+                                            val colIdx = if (hasEpisodes) 3 else 0
+                                            val recIdx = colIdx + if (showCollection) 3 else 0
+                                            when {
+                                                hasRecs -> {
+                                                    requestShelf(ShelfKind.Recommendations)
+                                                    coroutineScope.launch {
+                                                        runCatching { listState.animateScrollToItem(recIdx) }
+                                                        kotlinx.coroutines.delay(70)
+                                                        runCatching { recRowFocus.requestFocus() }
+                                                    }
                                                 }
-                                            } else if (hasEpisodes) {
-                                                requestShelf(ShelfKind.Episodes)
-                                                coroutineScope.launch {
-                                                    runCatching { listState.animateScrollToItem(0) }
-                                                    kotlinx.coroutines.delay(60)
-                                                    runCatching { episodeRowFocus.requestFocus() }
+                                                showCollection -> {
+                                                    requestShelf(ShelfKind.Collection)
+                                                    coroutineScope.launch {
+                                                        runCatching { listState.animateScrollToItem(colIdx) }
+                                                        kotlinx.coroutines.delay(70)
+                                                        runCatching { collectionRowFocus.requestFocus() }
+                                                    }
                                                 }
-                                            } else {
-                                                coroutineScope.launch {
-                                                    runCatching { actionRowFocusTarget.requestFocus() }
+                                                hasEpisodes -> {
+                                                    requestShelf(ShelfKind.Episodes)
+                                                    coroutineScope.launch {
+                                                        runCatching { listState.animateScrollToItem(0) }
+                                                        kotlinx.coroutines.delay(70)
+                                                        runCatching { episodeRowFocus.requestFocus() }
+                                                    }
+                                                }
+                                                else -> {
+                                                    coroutineScope.launch {
+                                                        runCatching { actionRowFocusTarget.requestFocus() }
+                                                    }
                                                 }
                                             }
                                             true
@@ -2770,7 +2845,7 @@ private fun FullscreenVideoLayer(
 // ============================================================
 // SHELF KIND
 // ============================================================
-private enum class ShelfKind { Episodes, Recommendations, Cast }
+private enum class ShelfKind { Episodes, Collection, Recommendations, Cast }
 
 // ============================================================
 // RESUME SUMMARY — fiel ao Web .resumeSummary (Parou em X • Faltam Y min)
