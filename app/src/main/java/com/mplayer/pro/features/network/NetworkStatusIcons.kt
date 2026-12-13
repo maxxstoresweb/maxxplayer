@@ -9,6 +9,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
@@ -232,19 +234,30 @@ fun SpeedometerGaugeCanvas(
 ) {
     Canvas(modifier = modifier) {
         val diameter = minOf(size.width, size.height)
-        val strokeW = (diameter * 0.085f).coerceAtLeast(8.dp.toPx())
-        val pad = strokeW * 0.7f
+        val strokeW = (diameter * 0.095f).coerceAtLeast(10.dp.toPx())
+        val pad = strokeW * 0.72f
         val arcSize = Size(diameter - pad * 2f, diameter - pad * 2f)
         val topLeft = Offset((size.width - arcSize.width) * 0.5f, (size.height - arcSize.height) * 0.5f)
         val center = Offset(size.width * 0.5f, size.height * 0.5f)
         val outerR = arcSize.width * 0.5f
 
-        val startAngle = 150f
-        val maxSweep = 240f
+        val startAngle = 145f
+        val maxSweep = 250f
+
+        // Halo radial discreto atrás do mostrador
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(accentColor.copy(alpha = 0.14f), Color.Transparent),
+                center = center,
+                radius = outerR * 0.92f
+            ),
+            radius = outerR * 0.92f,
+            center = center
+        )
 
         // Trilha de fundo
         drawArc(
-            color = Color.White.copy(alpha = 0.10f),
+            color = Color.White.copy(alpha = 0.11f),
             startAngle = startAngle,
             sweepAngle = maxSweep,
             useCenter = false,
@@ -253,18 +266,19 @@ fun SpeedometerGaugeCanvas(
             style = Stroke(width = strokeW, cap = StrokeCap.Round)
         )
 
-        // Marcações sutis ao longo do arco (0, 25, 50, 100, 200+ Mbps)
-        val tickCount = 12
+        // Marcações nítidas ao longo do arco (0, 25, 50, 100, 250+ Mbps)
+        val tickCount = 16
         for (i in 0..tickCount) {
             val angleDeg = startAngle + (i / tickCount.toFloat()) * maxSweep
             val rad = angleDeg * (PI / 180.0)
-            val rIn = outerR - strokeW * 0.95f
-            val rOut = outerR - strokeW * 0.55f
+            val major = i % 4 == 0
+            val rIn = outerR - strokeW * (if (major) 1.05f else 0.85f)
+            val rOut = outerR - strokeW * 0.52f
             drawLine(
-                color = Color.White.copy(alpha = if (i % 3 == 0) 0.36f else 0.16f),
+                color = Color.White.copy(alpha = if (major) 0.45f else 0.18f),
                 start = Offset(center.x + (cos(rad) * rIn).toFloat(), center.y + (sin(rad) * rIn).toFloat()),
                 end = Offset(center.x + (cos(rad) * rOut).toFloat(), center.y + (sin(rad) * rOut).toFloat()),
-                strokeWidth = if (i % 3 == 0) 2.2f else 1.2f,
+                strokeWidth = if (major) 2.5f else 1.3f,
                 cap = StrokeCap.Round
             )
         }
@@ -319,5 +333,101 @@ fun SpeedometerGaugeCanvas(
             )
             drawCircle(Color.White, radius = strokeW * 0.32f, center = tipCenter)
         }
+    }
+}
+
+/**
+ * Gráfico vetorial da curva real de Download (estabilidade no tempo) + linha da média.
+ */
+@Composable
+fun SpeedThroughputSparkline(
+    samples: List<Double>,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val padY = 4.dp.toPx()
+        val usableH = (h - padY * 2f).coerceAtLeast(4f)
+
+        // Grades horizontais sutis
+        drawLine(
+            color = Color.White.copy(alpha = 0.08f),
+            start = Offset(0f, padY + usableH * 0.5f),
+            end = Offset(w, padY + usableH * 0.5f),
+            strokeWidth = 1f
+        )
+
+        if (samples.size < 2) {
+            drawLine(
+                color = Color.White.copy(alpha = 0.15f),
+                start = Offset(0f, h * 0.55f),
+                end = Offset(w, h * 0.55f),
+                strokeWidth = 1.5.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
+            )
+            return@Canvas
+        }
+
+        val maxVal = (samples.maxOrNull() ?: 1.0).coerceAtLeast(1.0) * 1.12
+        val minVal = 0.0
+        val span = (maxVal - minVal).coerceAtLeast(1.0)
+        val stepX = w / (samples.size - 1).coerceAtLeast(1)
+
+        val points = samples.mapIndexed { idx, v ->
+            val x = idx * stepX
+            val norm = ((v - minVal) / span).toFloat().coerceIn(0f, 1f)
+            val y = padY + usableH * (1f - norm)
+            Offset(x, y)
+        }
+
+        // Linha média tracejada
+        val avg = samples.average()
+        val avgY = padY + usableH * (1f - ((avg - minVal) / span).toFloat().coerceIn(0f, 1f))
+        drawLine(
+            color = Color(0xFF4ADE80).copy(alpha = 0.45f),
+            start = Offset(0f, avgY),
+            end = Offset(w, avgY),
+            strokeWidth = 1.1.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+        )
+
+        val linePath = Path().apply {
+            moveTo(points.first().x, points.first().y)
+            for (i in 1 until points.size) {
+                val prev = points[i - 1]
+                val cur = points[i]
+                val cx = (prev.x + cur.x) * 0.5f
+                quadraticBezierTo(prev.x, prev.y, cx, (prev.y + cur.y) * 0.5f)
+            }
+            lineTo(points.last().x, points.last().y)
+        }
+
+        val fillPath = Path().apply {
+            addPath(linePath)
+            lineTo(points.last().x, h)
+            lineTo(points.first().x, h)
+            close()
+        }
+
+        drawPath(
+            path = fillPath,
+            brush = Brush.verticalGradient(
+                colors = listOf(accentColor.copy(alpha = 0.34f), Color.Transparent),
+                startY = 0f,
+                endY = h
+            )
+        )
+        drawPath(
+            path = linePath,
+            color = accentColor,
+            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+        )
+        drawCircle(
+            color = Color.White,
+            radius = 2.5.dp.toPx(),
+            center = points.last()
+        )
     }
 }

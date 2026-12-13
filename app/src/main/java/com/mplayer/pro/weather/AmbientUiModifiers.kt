@@ -4,6 +4,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -11,6 +12,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
@@ -319,13 +321,18 @@ fun Modifier.ambientTopNavCapsuleDecoration(plan: AmbientVisualPlan): Modifier {
                     ),
                     cornerRadius = corner
                 )
-                // Crostas orgânicas de geada aderidas em 3 pontos da borda superior da cápsula
-                drawOrganicFrostEdge(w * 0.06f, w * 0.24f, 0.5f, 6.5.dp.toPx(), mult, seed = 1)
-                drawOrganicFrostEdge(w * 0.40f, w * 0.58f, 0.5f, 5.2.dp.toPx(), mult, seed = 4)
-                drawOrganicFrostEdge(w * 0.74f, w * 0.94f, 0.5f, 6.8.dp.toPx(), mult, seed = 9)
-                // Dois cristais dendríticos finos nos ombros da cápsula
-                drawDendriticCrystal(Offset(14.dp.toPx(), 6.dp.toPx()), 5.2.dp.toPx(), Color(0xFFEBF8FF).copy(alpha = 0.90f))
-                drawDendriticCrystal(Offset(w - 14.dp.toPx(), 6.dp.toPx()), 5.2.dp.toPx(), Color(0xFFEBF8FF).copy(alpha = 0.90f))
+                // Crostas orgânicas de geada recortadas exatamente pela geometria da cápsula arredondada
+                val capsuleClip = Path().apply {
+                    addRoundRect(RoundRect(0f, 0f, w, h, corner))
+                }
+                clipPath(capsuleClip) {
+                    drawOrganicFrostEdge(w * 0.04f, w * 0.25f, 0f, 6.5.dp.toPx(), mult, seed = 1)
+                    drawOrganicFrostEdge(w * 0.39f, w * 0.59f, 0f, 5.2.dp.toPx(), mult, seed = 4)
+                    drawOrganicFrostEdge(w * 0.75f, w * 0.96f, 0f, 6.8.dp.toPx(), mult, seed = 9)
+                }
+                // Dois cristais dendríticos finos aderidos aos ombros da cápsula
+                drawDendriticCrystal(Offset(14.dp.toPx(), 6.dp.toPx()), 5.0.dp.toPx(), Color(0xFFEBF8FF).copy(alpha = 0.90f))
+                drawDendriticCrystal(Offset(w - 14.dp.toPx(), 6.dp.toPx()), 5.0.dp.toPx(), Color(0xFFEBF8FF).copy(alpha = 0.90f))
             }
 
             plan.rainDropsAccentActive -> {
@@ -592,99 +599,168 @@ fun Modifier.ambientLogoDecoration(plan: AmbientVisualPlan): Modifier {
         drawContent()
         val w = size.width
         val h = size.height
-        // A logo ocupa 54.dp centralizada dentro do Box de 85.dp (y ~ 15.dp até h - 15.dp)
-        val logoTop = (h - 54.dp.toPx()).coerceAtLeast(0f) * 0.5f
-        val logoBottom = h - logoTop
-        val logoLeft = 2.dp.toPx()
-        val logoRight = (w - 10.dp.toPx()).coerceAtLeast(logoLeft + 24.dp.toPx())
-        val logoW = logoRight - logoLeft
+        // Âncora exata no quadrado visível de 36.dp dentro do Box(85.dp) com padding(end = 8.dp)
+        val iconSize = 36.dp.toPx()
+        val cx = (w - 8.dp.toPx()) * 0.5f
+        val cy = h * 0.5f
+        val logoLeft = cx - iconSize * 0.5f
+        val logoRight = cx + iconSize * 0.5f
+        val logoTop = cy - iconSize * 0.5f
+        val logoBottom = cy + iconSize * 0.5f
+        val logoCorner = CornerRadius(9.dp.toPx(), 9.dp.toPx())
+        val iconRect = Size(iconSize, iconSize)
+        val iconTopLeft = Offset(logoLeft, logoTop)
 
         when {
             plan.frostBorderActive -> {
-                // Cristalização parcial e translúcida nas quinas superiores da moldura da Logo
-                drawOrganicFrostEdge(logoLeft + logoW * 0.08f, logoRight - logoW * 0.08f, logoTop + 2.dp.toPx(), 4.5.dp.toPx(), mult * 0.9f, seed = 7)
-                // Reflexo frio sutil no canto superior esquerdo e cristal fino no canto superior direito
-                drawLine(
-                    brush = Brush.linearGradient(
-                        listOf(Color(0xFFF0FAFF).copy(alpha = 0.72f), Color(0xFF81D4FA).copy(alpha = 0.25f), Color.Transparent)
+                // Contorno gelado e crosta orgânica exatamente na moldura visível de 36.dp da Logo MAXX
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xFFF2FAFF).copy(alpha = (0.78f * mult).coerceAtMost(0.90f)),
+                            Color(0xFF81D4FA).copy(alpha = (0.35f * mult).coerceAtMost(0.48f)),
+                            Color.Transparent
+                        )
                     ),
-                    start = Offset(logoLeft + 6.dp.toPx(), logoTop + 3.dp.toPx()),
-                    end = Offset(logoLeft + logoW * 0.55f, logoTop + 3.dp.toPx()),
-                    strokeWidth = 1.6.dp.toPx(),
-                    cap = StrokeCap.Round
+                    topLeft = iconTopLeft,
+                    size = iconRect,
+                    cornerRadius = logoCorner,
+                    style = Stroke(width = 1.5.dp.toPx())
                 )
-                drawDendriticCrystal(Offset(logoRight - 4.dp.toPx(), logoTop + 5.dp.toPx()), 4.8.dp.toPx(), Color(0xFFEBF8FF).copy(alpha = 0.92f))
-                drawDendriticCrystal(Offset(logoLeft + 5.dp.toPx(), logoBottom - 6.dp.toPx()), 3.4.dp.toPx(), Color(0xFFB3E5FC).copy(alpha = 0.80f))
+                val logoClip = Path().apply {
+                    addRoundRect(RoundRect(logoLeft, logoTop, logoRight, logoBottom, logoCorner))
+                }
+                clipPath(logoClip) {
+                    drawOrganicFrostEdge(logoLeft + 2.dp.toPx(), logoRight - 2.dp.toPx(), logoTop, 4.2.dp.toPx(), mult * 0.95f, seed = 7)
+                }
+                drawDendriticCrystal(Offset(logoRight - 2.dp.toPx(), logoTop + 2.dp.toPx()), 4.2.dp.toPx(), Color(0xFFEBF8FF).copy(alpha = 0.94f))
+                drawDendriticCrystal(Offset(logoLeft + 2.dp.toPx(), logoBottom - 2.dp.toPx()), 3.2.dp.toPx(), Color(0xFFB3E5FC).copy(alpha = 0.86f))
             }
 
             plan.rainDropsAccentActive -> {
-                // Microgotas refratadas próximas à moldura da logo (sem cobrir o nome MAXX)
-                drawRefractedDewDrop(Offset(logoLeft + 8.dp.toPx(), logoTop + 5.dp.toPx()), 2.2.dp.toPx(), alpha = 0.88f)
-                drawRefractedDewDrop(Offset(logoRight - 7.dp.toPx(), logoTop + 7.dp.toPx()), 1.9.dp.toPx(), alpha = 0.85f)
-                drawRefractedDewDrop(Offset(logoRight - 10.dp.toPx(), logoBottom - 5.dp.toPx()), 2.1.dp.toPx(), alpha = 0.82f)
+                // Brilho úmido e microgotas refratadas aderidas à borda do quadrado 36.dp da Logo
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xFFB3E5FC).copy(alpha = (0.52f * mult).coerceAtMost(0.70f)),
+                            Color.Transparent
+                        )
+                    ),
+                    topLeft = iconTopLeft,
+                    size = iconRect,
+                    cornerRadius = logoCorner,
+                    style = Stroke(width = 1.2.dp.toPx())
+                )
+                drawRefractedDewDrop(Offset(logoLeft + 6.dp.toPx(), logoTop + 1.5.dp.toPx()), 1.9.dp.toPx(), alpha = 0.90f)
+                drawRefractedDewDrop(Offset(logoRight - 5.dp.toPx(), logoTop + 2.5.dp.toPx()), 1.7.dp.toPx(), alpha = 0.88f)
+                drawRefractedDewDrop(Offset(logoRight - 4.dp.toPx(), logoBottom - 2.dp.toPx()), 1.9.dp.toPx(), alpha = 0.84f)
             }
 
             plan.warmGlowAccentActive -> {
-                // Reflexo luminoso quente delicado no canto superior direito
+                drawRoundRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color.Transparent, Color(0xFFFFE082).copy(alpha = (0.56f * mult).coerceAtMost(0.75f))),
+                        start = iconTopLeft,
+                        end = Offset(logoRight, logoTop + 6.dp.toPx())
+                    ),
+                    topLeft = iconTopLeft,
+                    size = iconRect,
+                    cornerRadius = logoCorner,
+                    style = Stroke(width = 1.3.dp.toPx())
+                )
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFFFFE082).copy(alpha = (0.45f * mult).coerceAtMost(0.62f)), Color.Transparent),
-                        center = Offset(logoRight - 4.dp.toPx(), logoTop + 5.dp.toPx()),
-                        radius = 14.dp.toPx()
+                        colors = listOf(Color(0xFFFFE082).copy(alpha = (0.42f * mult).coerceAtMost(0.58f)), Color.Transparent),
+                        center = Offset(logoRight - 2.dp.toPx(), logoTop + 2.dp.toPx()),
+                        radius = 10.dp.toPx()
                     ),
-                    radius = 14.dp.toPx(),
-                    center = Offset(logoRight - 4.dp.toPx(), logoTop + 5.dp.toPx())
+                    radius = 10.dp.toPx(),
+                    center = Offset(logoRight - 2.dp.toPx(), logoTop + 2.dp.toPx())
                 )
             }
 
             plan.autumnLeavesAccentActive -> {
-                drawNaturalLeaf(Offset(logoRight - 3.dp.toPx(), logoTop + 4.dp.toPx()), 9.dp.toPx(), 4.2.dp.toPx(), -28f, Color(0xFFFFB74D).copy(alpha = 0.90f))
+                drawRoundRect(
+                    color = Color(0xFFFF8F00).copy(alpha = 0.48f * mult.coerceAtMost(1f)),
+                    topLeft = iconTopLeft,
+                    size = iconRect,
+                    cornerRadius = logoCorner,
+                    style = Stroke(width = 1.2.dp.toPx())
+                )
+                drawNaturalLeaf(Offset(logoRight - 2.dp.toPx(), logoTop + 2.dp.toPx()), 8.dp.toPx(), 3.8.dp.toPx(), -28f, Color(0xFFFFB74D).copy(alpha = 0.92f))
             }
 
             plan.springPetalsAccentActive -> {
-                drawMicroBlossom(Offset(logoRight - 3.dp.toPx(), logoTop + 5.dp.toPx()), 4.dp.toPx(), Color(0xFFF48FB1).copy(alpha = 0.88f), Color(0xFFFFF59D))
+                drawRoundRect(
+                    color = Color(0xFFF48FB1).copy(alpha = 0.48f * mult.coerceAtMost(1f)),
+                    topLeft = iconTopLeft,
+                    size = iconRect,
+                    cornerRadius = logoCorner,
+                    style = Stroke(width = 1.2.dp.toPx())
+                )
+                drawMicroBlossom(Offset(logoRight - 2.dp.toPx(), logoTop + 2.dp.toPx()), 3.6.dp.toPx(), Color(0xFFF48FB1).copy(alpha = 0.90f), Color(0xFFFFF59D))
             }
         }
 
-        // Toque comemorativo discreto na moldura da Logo (sempre preservando o laranja MAXX)
+        // Toque comemorativo discreto aderido exatamente à moldura 36.dp da Logo (preservando o laranja MAXX)
         when (plan.activeHoliday) {
             CommemorativeEvent.CHRISTMAS -> {
-                // Reflexo dourado quente + micro-estrela champagne no canto superior direito + raminho sutil no canto inferior esquerdo
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFFFFE082).copy(alpha = (0.34f * mult).coerceAtMost(0.48f)), Color.Transparent),
-                        center = Offset(logoRight - 4.dp.toPx(), logoTop + 4.dp.toPx()),
-                        radius = 15.dp.toPx()
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            Color(0xFFFFD54F).copy(alpha = 0.55f),
+                            Color(0xFFFFF8E1).copy(alpha = 0.35f),
+                            Color(0xFFFFD54F).copy(alpha = 0.65f)
+                        )
                     ),
-                    radius = 15.dp.toPx(),
-                    center = Offset(logoRight - 4.dp.toPx(), logoTop + 4.dp.toPx())
+                    topLeft = iconTopLeft,
+                    size = iconRect,
+                    cornerRadius = logoCorner,
+                    style = Stroke(width = 1.2.dp.toPx())
                 )
-                drawStar4Crisp(Offset(logoRight - 3.dp.toPx(), logoTop + 4.dp.toPx()), 5.2.dp.toPx(), Color(0xFFFFE082).copy(alpha = 0.95f))
-                drawChristmasCornerSprig(Offset(logoLeft + 4.dp.toPx(), logoTop + 5.dp.toPx()), flipX = 1f, scalePx = 6.dp.toPx(), alpha = 0.90f)
+                drawStar4Crisp(Offset(logoRight - 2.dp.toPx(), logoTop + 2.dp.toPx()), 4.5.dp.toPx(), Color(0xFFFFE082).copy(alpha = 0.95f))
+                drawChristmasCornerSprig(Offset(logoLeft + 2.dp.toPx(), logoTop + 2.dp.toPx()), flipX = 1f, scalePx = 5.dp.toPx(), alpha = 0.92f)
             }
             CommemorativeEvent.NEW_YEAR -> {
-                drawStar4Crisp(Offset(logoRight - 3.dp.toPx(), logoTop + 4.dp.toPx()), 5.5.dp.toPx(), Color(0xFFFFD700).copy(alpha = 0.96f))
-                drawStar4Crisp(Offset(logoLeft + 5.dp.toPx(), logoBottom - 5.dp.toPx()), 3.8.dp.toPx(), Color(0xFFE8EEF9).copy(alpha = 0.90f))
+                drawRoundRect(
+                    brush = Brush.linearGradient(listOf(Color(0xFFFFD700).copy(alpha = 0.60f), Color(0xFFE8EEF9).copy(alpha = 0.45f))),
+                    topLeft = iconTopLeft,
+                    size = iconRect,
+                    cornerRadius = logoCorner,
+                    style = Stroke(width = 1.2.dp.toPx())
+                )
+                drawStar4Crisp(Offset(logoRight - 2.dp.toPx(), logoTop + 2.dp.toPx()), 4.6.dp.toPx(), Color(0xFFFFD700).copy(alpha = 0.96f))
+                drawStar4Crisp(Offset(logoLeft + 2.dp.toPx(), logoBottom - 2.dp.toPx()), 3.4.dp.toPx(), Color(0xFFE8EEF9).copy(alpha = 0.90f))
             }
             CommemorativeEvent.EASTER -> {
-                drawMicroBlossom(Offset(logoRight - 3.dp.toPx(), logoTop + 5.dp.toPx()), 4.dp.toPx(), Color(0xFFE1BEE7).copy(alpha = 0.92f), Color(0xFFFFF59D))
+                drawRoundRect(
+                    color = Color(0xFFE1BEE7).copy(alpha = 0.55f),
+                    topLeft = iconTopLeft,
+                    size = iconRect,
+                    cornerRadius = logoCorner,
+                    style = Stroke(width = 1.2.dp.toPx())
+                )
+                drawMicroBlossom(Offset(logoRight - 2.dp.toPx(), logoTop + 2.dp.toPx()), 3.6.dp.toPx(), Color(0xFFE1BEE7).copy(alpha = 0.92f), Color(0xFFFFF59D))
             }
             CommemorativeEvent.CARNIVAL -> {
-                drawStar4Crisp(Offset(logoRight - 3.dp.toPx(), logoTop + 5.dp.toPx()), 4.5.dp.toPx(), Color(0xFFFFCA28).copy(alpha = 0.92f))
-                drawCircle(Color(0xFFEC407A).copy(alpha = 0.85f), radius = 1.8.dp.toPx(), center = Offset(logoLeft + 5.dp.toPx(), logoTop + 5.dp.toPx()))
-                drawCircle(Color(0xFF26C6DA).copy(alpha = 0.85f), radius = 1.6.dp.toPx(), center = Offset(logoRight - 5.dp.toPx(), logoBottom - 5.dp.toPx()))
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(listOf(Color(0xFFFFCA28).copy(alpha = 0.60f), Color(0xFFEC407A).copy(alpha = 0.50f), Color(0xFF26C6DA).copy(alpha = 0.60f))),
+                    topLeft = iconTopLeft,
+                    size = iconRect,
+                    cornerRadius = logoCorner,
+                    style = Stroke(width = 1.2.dp.toPx())
+                )
+                drawStar4Crisp(Offset(logoRight - 2.dp.toPx(), logoTop + 2.dp.toPx()), 4.0.dp.toPx(), Color(0xFFFFCA28).copy(alpha = 0.94f))
             }
             CommemorativeEvent.FESTA_JUNINA -> {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFFFFAB40).copy(alpha = (0.36f * mult).coerceAtMost(0.50f)), Color.Transparent),
-                        center = Offset(logoRight - 4.dp.toPx(), logoTop + 5.dp.toPx()),
-                        radius = 14.dp.toPx()
-                    ),
-                    radius = 14.dp.toPx(),
-                    center = Offset(logoRight - 4.dp.toPx(), logoTop + 5.dp.toPx())
+                drawRoundRect(
+                    color = Color(0xFFFFAB40).copy(alpha = 0.58f),
+                    topLeft = iconTopLeft,
+                    size = iconRect,
+                    cornerRadius = logoCorner,
+                    style = Stroke(width = 1.2.dp.toPx())
                 )
-                drawStar4Crisp(Offset(logoRight - 3.dp.toPx(), logoTop + 5.dp.toPx()), 4.5.dp.toPx(), Color(0xFFFFCA28).copy(alpha = 0.92f))
+                drawStar4Crisp(Offset(logoRight - 2.dp.toPx(), logoTop + 2.dp.toPx()), 4.0.dp.toPx(), Color(0xFFFFCA28).copy(alpha = 0.94f))
             }
             CommemorativeEvent.NONE -> Unit
         }

@@ -1,6 +1,5 @@
 package com.mplayer.pro.features.network
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -23,8 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
@@ -42,8 +39,6 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,14 +59,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.delay
 import com.mplayer.pro.core.branding.LocalDynamicColors
 import com.mplayer.pro.core.utils.SoundManager
 import com.mplayer.pro.network.connectivity.NetworkMonitorManager
@@ -128,6 +122,7 @@ fun InternetPopupDialog(
         NetworkMonitorManager.ensureInitialized(context)
         SpeedTestManager.ensureInitialized(context)
         NetworkMonitorManager.refreshStatus(verifyInternet = true)
+        delay(120)
         runCatching { firstTabFocusRequester.requestFocus() }
     }
 
@@ -137,7 +132,7 @@ fun InternetPopupDialog(
         }
     }
 
-    BackHandler {
+    val handleDismissRequest = {
         when {
             selectedWifiForPassword != null -> {
                 selectedWifiForPassword = null
@@ -154,8 +149,16 @@ fun InternetPopupDialog(
         }
     }
 
-    // Backdrop escurecido cobrindo a Home sem deixá-la receber comandos
-    Box(
+    Dialog(
+        onDismissRequest = handleDismissRequest,
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false
+        )
+    ) {
+        // Backdrop escurecido cobrindo a Home sem deixá-la receber comandos
+        Box(
         modifier = Modifier
             .fillMaxSize()
             .zIndex(92f)
@@ -402,6 +405,7 @@ fun InternetPopupDialog(
                 )
             }
         }
+    }
     }
 }
 
@@ -818,7 +822,7 @@ private fun WifiNetworksTab(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        items(scanState.networks, key = { it.ssid + "|" + it.bssid }) { net ->
+                        items(scanState.networks, key = { it.ssid + "|" + it.bandLabel + "|" + it.bssid }) { net ->
                             WifiNetworkRowItem(
                                 network = net,
                                 accent = accent,
@@ -889,8 +893,22 @@ private fun WifiNetworkRowItem(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    if (network.bandLabel.isNotBlank() && network.bandLabel != "--") {
+                        val is5Ghz = network.bandLabel.contains("5")
+                        val bandColor = if (is5Ghz) Color(0xFF38BDF8) else Color(0xFFFFCA28)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(bandColor.copy(alpha = 0.16f))
+                                .border(1.dp, bandColor.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 6.dp, vertical = 1.dp)
+                        ) {
+                            Text(network.bandLabel, color = bandColor, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                     if (network.isCurrent) {
                         Box(
                             modifier = Modifier
@@ -934,7 +952,7 @@ private fun SpeedTestTab(
         modifier = Modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Coluna esquerda: Velocímetro circular + botão Iniciar/Cancelar + aviso de dados
+        // Coluna esquerda: Velocímetro circular ampliado + botão Iniciar/Cancelar + aviso de dados
         Column(
             modifier = Modifier
                 .weight(0.42f)
@@ -942,12 +960,12 @@ private fun SpeedTestTab(
                 .clip(RoundedCornerShape(16.dp))
                 .background(Color.White.copy(alpha = 0.04f))
                 .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(16.dp))
-                .padding(14.dp),
+                .padding(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Box(
-                modifier = Modifier.size(172.dp),
+                modifier = Modifier.size(196.dp),
                 contentAlignment = Alignment.Center
             ) {
                 SpeedometerGaugeCanvas(
@@ -962,13 +980,13 @@ private fun SpeedTestTab(
                     Text(
                         text = if (shownMbps > 0.0) String.format(Locale.US, "%.1f", shownMbps) else "--",
                         color = Color.White,
-                        fontSize = 32.sp,
+                        fontSize = 36.sp,
                         fontWeight = FontWeight.Black
                     )
                     Text(
                         text = "Mbps",
                         color = accent,
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
@@ -979,17 +997,35 @@ private fun SpeedTestTab(
                             SpeedTestPhase.COMPLETED -> "DOWNLOAD"
                             else -> "PRONTO"
                         },
-                        color = Color.White.copy(alpha = 0.62f),
+                        color = Color.White.copy(alpha = 0.65f),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
+                Text(
+                    text = "0",
+                    color = Color.White.copy(alpha = 0.45f),
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 22.dp, bottom = 14.dp)
+                )
+                Text(
+                    text = "250+",
+                    color = Color.White.copy(alpha = 0.45f),
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 14.dp, bottom = 14.dp)
+                )
             }
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Text(
                     text = speedState.errorMessage ?: speedState.statusMessage,
@@ -1020,15 +1056,15 @@ private fun SpeedTestTab(
             }
         }
 
-        // Coluna direita: Cards Download/Upload/Ping + Recomendações + Histórico curto
+        // Coluna direita: Cards Download/Upload/Ping + Curva de estabilidade + Recomendações + Histórico curto
         Column(
             modifier = Modifier.weight(0.58f).fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             // 3 métricas reais
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SpeedMetricCard(
                     title = "DOWNLOAD",
@@ -1053,7 +1089,44 @@ private fun SpeedTestTab(
                 )
             }
 
-            // Recomendações transparentes por categoria
+            // Curva de estabilidade em tempo real
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.04f))
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "CURVA DE ESTABILIDADE",
+                        color = accent,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.5.sp
+                    )
+                    Text(
+                        text = speedState.stabilityLabel,
+                        color = Color.White.copy(alpha = 0.78f),
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+                SpeedThroughputSparkline(
+                    samples = speedState.speedSamplesMbps,
+                    accentColor = Color(0xFF38BDF8),
+                    modifier = Modifier.fillMaxWidth().height(20.dp)
+                )
+            }
+
+            // Recomendações transparentes por categoria (Mbps + ping + jitter + estabilidade)
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -1061,43 +1134,57 @@ private fun SpeedTestTab(
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color.White.copy(alpha = 0.04f))
                     .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-                    .padding(12.dp),
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = "QUALIDADE ESTIMADA PARA STREAMING",
-                    color = accent,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.5.sp
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "QUALIDADE PARA STREAMING",
+                        color = accent,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.5.sp
+                    )
+                    Text(
+                        text = "Critérios: Mbps + Ping + Jitter + Estabilidade",
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 9.sp,
+                        maxLines = 1
+                    )
+                }
                 if (speedState.recommendations.isEmpty()) {
                     Text(
-                        text = "Execute o teste para avaliar Navegação, Streaming HD, Streaming 4K e Múltiplas transmissões com base em velocidade, ping e jitter reais.",
+                        text = "Execute o teste para avaliar Navegação, Streaming HD, Streaming 4K e Múltiplas telas com critérios transparentes de Mbps, ping, jitter e estabilidade.",
                         color = Color.White.copy(alpha = 0.65f),
-                        fontSize = 11.5.sp,
-                        lineHeight = 15.sp
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp
                     )
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         val recs = speedState.recommendations
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                             recs.take(2).forEach { r ->
-                                RecommendationBadge(r.category, r.criteria, r.status, Modifier.weight(1f))
+                                RecommendationBadge(r.category, r.criteria, r.reason, r.status, Modifier.weight(1f))
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                             recs.drop(2).take(2).forEach { r ->
-                                RecommendationBadge(r.category, r.criteria, r.status, Modifier.weight(1f))
+                                RecommendationBadge(r.category, r.criteria, r.reason, r.status, Modifier.weight(1f))
                             }
                         }
                     }
                 }
                 Text(
-                    text = "Nota: a fluidez da reprodução também depende da estabilidade da rota do provedor e do servidor de mídia.",
+                    text = "Nota: a fluidez depende também da rota do provedor e do servidor de mídia.",
                     color = Color.White.copy(alpha = 0.48f),
-                    fontSize = 9.5.sp,
-                    maxLines = 2
+                    fontSize = 8.5.sp,
+                    lineHeight = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -1155,101 +1242,146 @@ private fun WifiPasswordOverlay(
 ) {
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
+    val firstKeyFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(network.ssid, network.bssid) {
+        delay(180)
+        runCatching { firstKeyFocusRequester.requestFocus() }
+    }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.78f))
-            .clickable(enabled = false) {},
-        contentAlignment = Alignment.Center
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false
+        )
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxWidth(0.68f)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF171C26))
-                .border(1.2.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.78f)),
+            contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = "Conectar a ${network.ssid}",
-                color = Color.White,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Black
-            )
-            Text(
-                text = "${network.securityType.label} • ${network.bandLabel} • Sinal ${network.signalQualityLabel}",
-                color = Color.White.copy(alpha = 0.65f),
-                fontSize = 12.sp
-            )
-
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it },
-                label = { Text("Senha da rede Wi-Fi", color = Color.White.copy(alpha = 0.7f)) },
-                singleLine = true,
-                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onConnect(password) }),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = accent,
-                    unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            if (connectStatus.stage != WifiConnectStage.IDLE) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth(0.74f)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xFF171C26))
+                    .border(1.2.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
-                    text = connectStatus.message,
-                    color = if (connectStatus.stage == WifiConnectStage.CONNECTED) Color(0xFF4ADE80) else Color(0xFFFFB74D),
+                    text = "Conectar a ${network.ssid}",
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Black
+                )
+                Text(
+                    text = "${network.securityType.label} • ${network.bandLabel} • Sinal ${network.signalQualityLabel}",
+                    color = Color.White.copy(alpha = 0.65f),
                     fontSize = 11.5.sp
                 )
-            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                PopupActionButton(
-                    label = if (showPassword) "Ocultar senha" else "Mostrar senha",
-                    icon = if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                    accent = accent,
-                    primary = false,
-                    modifier = Modifier.weight(1f),
-                    onClick = { showPassword = !showPassword }
-                )
-                PopupActionButton(
-                    label = if (connectStatus.stage == WifiConnectStage.CONNECTING) "Conectando..." else "Conectar",
-                    icon = Icons.Default.Wifi,
-                    accent = accent,
-                    primary = true,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onConnect(password) }
-                )
-                PopupActionButton(
-                    label = "Cancelar",
-                    icon = Icons.Default.Close,
-                    accent = accent,
-                    primary = false,
-                    modifier = Modifier.weight(0.85f),
-                    onClick = onDismiss
-                )
-            }
+                // Campo de exibição de credencial compatível com controle remoto D-Pad
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF0E121A))
+                        .border(1.4.dp, accent.copy(alpha = 0.75f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = when {
+                            password.isEmpty() -> "Digite a senha usando o teclado D-Pad abaixo"
+                            showPassword -> password
+                            else -> "•".repeat(password.length)
+                        },
+                        color = if (password.isEmpty()) Color.White.copy(alpha = 0.45f) else Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = if (password.isEmpty()) FontWeight.Normal else FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "${password.length} car.",
+                            color = Color.White.copy(alpha = 0.75f),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
 
-            if (connectStatus.stage == WifiConnectStage.SYSTEM_SETTINGS_REQUIRED ||
-                connectStatus.stage == WifiConnectStage.FAILED
-            ) {
-                PopupActionButton(
-                    label = "Abrir Configurações de Wi-Fi do Android TV",
-                    icon = Icons.Default.Settings,
+                WifiDpadKeyboard(
+                    onChar = { password += it },
+                    onBackspace = { if (password.isNotEmpty()) password = password.dropLast(1) },
+                    onClear = { password = "" },
                     accent = accent,
-                    primary = false,
+                    firstKeyFocusRequester = firstKeyFocusRequester
+                )
+
+                if (connectStatus.stage != WifiConnectStage.IDLE) {
+                    Text(
+                        text = connectStatus.message,
+                        color = if (connectStatus.stage == WifiConnectStage.CONNECTED) Color(0xFF4ADE80) else Color(0xFFFFB74D),
+                        fontSize = 11.5.sp
+                    )
+                }
+
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    onClick = onOpenSystemSettings
-                )
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    PopupActionButton(
+                        label = if (showPassword) "Ocultar senha" else "Mostrar senha",
+                        icon = if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        accent = accent,
+                        primary = false,
+                        modifier = Modifier.weight(1f),
+                        onClick = { showPassword = !showPassword }
+                    )
+                    PopupActionButton(
+                        label = if (connectStatus.stage == WifiConnectStage.CONNECTING) "Conectando..." else "Conectar",
+                        icon = Icons.Default.Wifi,
+                        accent = accent,
+                        primary = true,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onConnect(password) }
+                    )
+                    PopupActionButton(
+                        label = "Cancelar",
+                        icon = Icons.Default.Close,
+                        accent = accent,
+                        primary = false,
+                        modifier = Modifier.weight(0.85f),
+                        onClick = onDismiss
+                    )
+                }
+
+                if (connectStatus.stage == WifiConnectStage.SYSTEM_SETTINGS_REQUIRED ||
+                    connectStatus.stage == WifiConnectStage.FAILED
+                ) {
+                    PopupActionButton(
+                        label = "Abrir Configurações de Wi-Fi do Android TV",
+                        icon = Icons.Default.Settings,
+                        accent = accent,
+                        primary = false,
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onOpenSystemSettings
+                    )
+                }
             }
         }
     }
@@ -1268,123 +1400,387 @@ private fun ManualWifiOverlay(
     var showPassword by remember { mutableStateOf(false) }
     var security by remember { mutableStateOf(WifiSecurityType.WPA_WPA2) }
     var isHidden by remember { mutableStateOf(false) }
+    var activeField by remember { mutableStateOf(0) }
+    val firstKeyFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(180)
+        runCatching { firstKeyFocusRequester.requestFocus() }
+    }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.78f))
-            .clickable(enabled = false) {},
-        contentAlignment = Alignment.Center
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false
+        )
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxWidth(0.72f)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF171C26))
-                .border(1.2.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.78f)),
+            contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = "Adicionar rede Wi-Fi manualmente",
-                color = Color.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Black
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth(0.76f)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xFF171C26))
+                    .border(1.2.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Text(
+                    text = "Adicionar rede Wi-Fi manualmente",
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Black
+                )
 
-            OutlinedTextField(
-                value = ssid,
-                onValueChange = { ssid = it },
-                label = { Text("Nome da rede (SSID)", color = Color.White.copy(alpha = 0.7f)) },
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = accent,
-                    unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    var ssidBoxFocused by remember { mutableStateOf(false) }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF0E121A))
+                            .border(
+                                width = if (activeField == 0 || ssidBoxFocused) 1.5.dp else 1.dp,
+                                color = if (activeField == 0 || ssidBoxFocused) accent else Color.White.copy(alpha = 0.22f),
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            .onFocusChanged {
+                                if (it.isFocused) {
+                                    SoundManager.playFocus()
+                                    activeField = 0
+                                }
+                                ssidBoxFocused = it.isFocused
+                            }
+                            .focusable()
+                            .clickable {
+                                SoundManager.playClick()
+                                activeField = 0
+                            }
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text(
+                            text = "SSID: " + ssid.ifEmpty { "Toque/OK para digitar..." },
+                            color = if (ssid.isEmpty()) Color.White.copy(alpha = 0.50f) else Color.White,
+                            fontSize = 12.5.sp,
+                            fontWeight = if (ssid.isEmpty()) FontWeight.Normal else FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                WifiSecurityType.entries.forEach { sec ->
+                    if (security != WifiSecurityType.OPEN) {
+                        var passBoxFocused by remember { mutableStateOf(false) }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF0E121A))
+                                .border(
+                                    width = if (activeField == 1 || passBoxFocused) 1.5.dp else 1.dp,
+                                    color = if (activeField == 1 || passBoxFocused) accent else Color.White.copy(alpha = 0.22f),
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .onFocusChanged {
+                                    if (it.isFocused) {
+                                        SoundManager.playFocus()
+                                        activeField = 1
+                                    }
+                                    passBoxFocused = it.isFocused
+                                }
+                                .focusable()
+                                .clickable {
+                                    SoundManager.playClick()
+                                    activeField = 1
+                                }
+                                .padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            val passPreview = when {
+                                password.isEmpty() -> "Toque/OK para digitar..."
+                                showPassword -> password
+                                else -> "•".repeat(password.length)
+                            }
+                            Text(
+                                text = "Senha: $passPreview",
+                                color = if (password.isEmpty()) Color.White.copy(alpha = 0.50f) else Color.White,
+                                fontSize = 12.5.sp,
+                                fontWeight = if (password.isEmpty()) FontWeight.Normal else FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    WifiSecurityType.entries.forEach { sec ->
+                        SmallPopupChipButton(
+                            label = sec.label,
+                            accent = accent,
+                            selected = security == sec,
+                            onClick = {
+                                security = sec
+                                if (sec == WifiSecurityType.OPEN) activeField = 0
+                            }
+                        )
+                    }
                     SmallPopupChipButton(
-                        label = sec.label,
+                        label = if (isHidden) "Oculta: SIM" else "Oculta: NÃO",
                         accent = accent,
-                        selected = security == sec,
-                        onClick = { security = sec }
+                        selected = isHidden,
+                        onClick = { isHidden = !isHidden }
                     )
                 }
-                SmallPopupChipButton(
-                    label = if (isHidden) "Oculta: SIM" else "Oculta: NÃO",
+
+                WifiDpadKeyboard(
+                    onChar = { ch ->
+                        if (activeField == 0 || security == WifiSecurityType.OPEN) {
+                            ssid += ch
+                        } else {
+                            password += ch
+                        }
+                    },
+                    onBackspace = {
+                        if (activeField == 0 || security == WifiSecurityType.OPEN) {
+                            if (ssid.isNotEmpty()) ssid = ssid.dropLast(1)
+                        } else {
+                            if (password.isNotEmpty()) password = password.dropLast(1)
+                        }
+                    },
+                    onClear = {
+                        if (activeField == 0 || security == WifiSecurityType.OPEN) {
+                            ssid = ""
+                        } else {
+                            password = ""
+                        }
+                    },
                     accent = accent,
-                    selected = isHidden,
-                    onClick = { isHidden = !isHidden }
+                    firstKeyFocusRequester = firstKeyFocusRequester
                 )
-            }
 
-            if (security != WifiSecurityType.OPEN) {
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Senha", color = Color.White.copy(alpha = 0.7f)) },
-                    singleLine = true,
-                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = accent,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+                if (connectStatus.stage != WifiConnectStage.IDLE) {
+                    Text(
+                        text = connectStatus.message,
+                        color = if (connectStatus.stage == WifiConnectStage.CONNECTED) Color(0xFF4ADE80) else Color(0xFFFFB74D),
+                        fontSize = 11.sp
+                    )
+                }
 
-            if (connectStatus.stage != WifiConnectStage.IDLE) {
-                Text(
-                    text = connectStatus.message,
-                    color = if (connectStatus.stage == WifiConnectStage.CONNECTED) Color(0xFF4ADE80) else Color(0xFFFFB74D),
-                    fontSize = 11.5.sp
-                )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                if (security != WifiSecurityType.OPEN) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    if (security != WifiSecurityType.OPEN) {
+                        PopupActionButton(
+                            label = if (showPassword) "Ocultar" else "Mostrar",
+                            icon = if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            accent = accent,
+                            primary = false,
+                            modifier = Modifier.weight(0.9f),
+                            onClick = { showPassword = !showPassword }
+                        )
+                    }
                     PopupActionButton(
-                        label = if (showPassword) "Ocultar" else "Mostrar",
-                        icon = if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        label = "Conectar",
+                        icon = Icons.Default.Wifi,
+                        accent = accent,
+                        primary = true,
+                        modifier = Modifier.weight(1.1f),
+                        onClick = { onConnect(ssid, security, if (security == WifiSecurityType.OPEN) null else password, isHidden) }
+                    )
+                    PopupActionButton(
+                        label = "Config. Android",
+                        icon = Icons.Default.Settings,
                         accent = accent,
                         primary = false,
-                        modifier = Modifier.weight(0.9f),
-                        onClick = { showPassword = !showPassword }
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenSystemSettings
+                    )
+                    PopupActionButton(
+                        label = "Fechar",
+                        icon = Icons.Default.Close,
+                        accent = accent,
+                        primary = false,
+                        modifier = Modifier.weight(0.8f),
+                        onClick = onDismiss
                     )
                 }
-                PopupActionButton(
-                    label = "Conectar",
-                    icon = Icons.Default.Wifi,
+            }
+        }
+    }
+}
+
+@Composable
+private fun WifiDpadKeyboard(
+    onChar: (String) -> Unit,
+    onBackspace: () -> Unit,
+    onClear: () -> Unit,
+    accent: Color,
+    firstKeyFocusRequester: FocusRequester,
+    modifier: Modifier = Modifier
+) {
+    var isUpper by remember { mutableStateOf(false) }
+    var isSymbols by remember { mutableStateOf(false) }
+
+    val row0 = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+    val row1 = when {
+        isSymbols -> listOf("@", "#", "$", "%", "&", "*", "_", "-", ".", "!")
+        isUpper -> listOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P")
+        else -> listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p")
+    }
+    val row2 = when {
+        isSymbols -> listOf("/", "+", "=", "?", "~", "^", "(", ")", ":", "⌫")
+        isUpper -> listOf("A", "S", "D", "F", "G", "H", "J", "K", "L", "⌫")
+        else -> listOf("a", "s", "d", "f", "g", "h", "j", "k", "l", "⌫")
+    }
+    val row3Mid = when {
+        isSymbols -> listOf("[", "]", "{", "}", "<", ">", ";")
+        isUpper -> listOf("Z", "X", "C", "V", "B", "N", "M")
+        else -> listOf("z", "x", "c", "v", "b", "n", "m")
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFF0B0E14))
+            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+            .padding(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            row0.forEachIndexed { idx, key ->
+                WifiKeyButton(
+                    label = key,
                     accent = accent,
-                    primary = true,
-                    modifier = Modifier.weight(1.1f),
-                    onClick = { onConnect(ssid, security, if (security == WifiSecurityType.OPEN) null else password, isHidden) }
-                )
-                PopupActionButton(
-                    label = "Config. Android",
-                    icon = Icons.Default.Settings,
-                    accent = accent,
-                    primary = false,
-                    modifier = Modifier.weight(1f),
-                    onClick = onOpenSystemSettings
-                )
-                PopupActionButton(
-                    label = "Fechar",
-                    icon = Icons.Default.Close,
-                    accent = accent,
-                    primary = false,
-                    modifier = Modifier.weight(0.8f),
-                    onClick = onDismiss
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(if (idx == 0) Modifier.focusRequester(firstKeyFocusRequester) else Modifier),
+                    onClick = { onChar(key) }
                 )
             }
         }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            row1.forEach { key ->
+                WifiKeyButton(
+                    label = key,
+                    accent = accent,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onChar(key) }
+                )
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            row2.forEach { key ->
+                WifiKeyButton(
+                    label = key,
+                    accent = accent,
+                    isAction = key == "⌫",
+                    modifier = Modifier.weight(1f),
+                    onClick = { if (key == "⌫") onBackspace() else onChar(key) }
+                )
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            WifiKeyButton(
+                label = if (isUpper) "ABC" else "abc",
+                accent = accent,
+                isAction = true,
+                isSelected = isUpper && !isSymbols,
+                modifier = Modifier.weight(1.3f),
+                onClick = {
+                    isSymbols = false
+                    isUpper = !isUpper
+                }
+            )
+            row3Mid.forEach { key ->
+                WifiKeyButton(
+                    label = key,
+                    accent = accent,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onChar(key) }
+                )
+            }
+            WifiKeyButton(
+                label = "#@",
+                accent = accent,
+                isAction = true,
+                isSelected = isSymbols,
+                modifier = Modifier.weight(1.2f),
+                onClick = { isSymbols = !isSymbols }
+            )
+            WifiKeyButton(
+                label = "␣",
+                accent = accent,
+                isAction = true,
+                modifier = Modifier.weight(1.1f),
+                onClick = { onChar(" ") }
+            )
+            WifiKeyButton(
+                label = "Limpar",
+                accent = Color(0xFFEF4444),
+                isAction = true,
+                modifier = Modifier.weight(1.4f),
+                onClick = onClear
+            )
+        }
+    }
+}
+
+@Composable
+private fun WifiKeyButton(
+    label: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    isAction: Boolean = false,
+    isSelected: Boolean = false,
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        modifier = modifier
+            .height(32.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .background(
+                when {
+                    focused -> accent.copy(alpha = 0.38f)
+                    isSelected -> accent.copy(alpha = 0.22f)
+                    isAction -> Color.White.copy(alpha = 0.11f)
+                    else -> Color.White.copy(alpha = 0.06f)
+                }
+            )
+            .border(
+                width = if (focused) 1.6.dp else if (isSelected) 1.dp else 0.7.dp,
+                color = when {
+                    focused -> accent
+                    isSelected -> accent.copy(alpha = 0.7f)
+                    else -> Color.White.copy(alpha = 0.12f)
+                },
+                shape = RoundedCornerShape(7.dp)
+            )
+            .onFocusChanged {
+                if (it.isFocused) SoundManager.playFocus()
+                focused = it.isFocused
+            }
+            .focusable()
+            .clickable {
+                SoundManager.playClick()
+                onClick()
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = if (label.length > 2) 10.5.sp else 12.5.sp,
+            fontWeight = if (focused || isAction) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1
+        )
     }
 }
 
@@ -1448,8 +1844,8 @@ private fun SpeedMetricCard(
             .clip(RoundedCornerShape(12.dp))
             .background(Color.White.copy(alpha = 0.045f))
             .border(1.dp, highlight.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp)
     ) {
         Text(title, color = highlight, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1463,6 +1859,7 @@ private fun SpeedMetricCard(
 private fun RecommendationBadge(
     category: String,
     criteria: String,
+    reason: String,
     status: QualityTierStatus,
     modifier: Modifier = Modifier
 ) {
@@ -1476,18 +1873,33 @@ private fun RecommendationBadge(
             .clip(RoundedCornerShape(10.dp))
             .background(badgeColor.copy(alpha = 0.10f))
             .border(1.dp, badgeColor.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(category, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(status.label, color = badgeColor, fontSize = 10.sp, fontWeight = FontWeight.Black)
+            Text(category, color = Color.White, fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(status.label, color = badgeColor, fontSize = 9.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Black)
         }
-        Text(criteria, color = Color.White.copy(alpha = 0.55f), fontSize = 9.5.sp, maxLines = 1)
+        Text(
+            text = criteria,
+            color = Color.White.copy(alpha = 0.72f),
+            fontSize = 8.5.sp,
+            lineHeight = 10.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = reason.ifBlank { criteria },
+            color = Color.White.copy(alpha = 0.58f),
+            fontSize = 8.5.sp,
+            lineHeight = 10.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

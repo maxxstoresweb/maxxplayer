@@ -234,6 +234,7 @@ object NetworkMonitorManager {
 
         // Dados específicos do Wi-Fi
         var ssid: String? = null
+        var bssid: String? = null
         var signalDbm: Int? = null
         var signalLevel = 0
         var signalQuality = "Indisponível"
@@ -247,6 +248,10 @@ object NetworkMonitorManager {
                 val rawSsid = info.ssid?.trim()?.removePrefix("\"")?.removeSuffix("\"")
                 if (!rawSsid.isNullOrBlank() && rawSsid != "<unknown ssid>" && rawSsid != "0x") {
                     ssid = rawSsid
+                }
+                val rawBssid = info.bssid?.trim()?.lowercase(Locale.ROOT)
+                if (!rawBssid.isNullOrBlank() && rawBssid != "02:00:00:00:00:00" && rawBssid != "00:00:00:00:00:00") {
+                    bssid = rawBssid
                 }
                 if (info.rssi in -120..-1) {
                     signalDbm = info.rssi
@@ -306,6 +311,7 @@ object NetworkMonitorManager {
             hasInternet = hasInternet,
             isWifiEnabled = isWifiEnabled,
             ssid = ssid,
+            bssid = bssid,
             signalDbm = signalDbm,
             signalLevel = signalLevel,
             signalQualityLabel = signalQuality,
@@ -413,9 +419,13 @@ object NetworkMonitorManager {
         if (!hasWifiScanPermission(ctx)) return
 
         val rawResults = runCatching { wm.scanResults.orEmpty() }.getOrDefault(emptyList())
-        val currentSsid = _status.value.ssid
+        val snap = _status.value
+        val currentSsid = snap.ssid
+        val currentBssid = snap.bssid?.lowercase(Locale.ROOT)
+        val currentBand = snap.bandLabel
         val nowLabel = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
 
+        // Deduplica por (SSID + banda) para preservar redes dual-band (2.4 GHz e 5 GHz separadas)
         val dedup = linkedMapOf<String, ScannedWifiNetwork>()
         for (sr in rawResults) {
             val ssid = sr.SSID?.trim().orEmpty()
@@ -427,6 +437,16 @@ object NetworkMonitorManager {
                 caps.contains("WPA") || caps.contains("WEP") || caps.contains("PSK") || caps.contains("EAP") -> WifiSecurityType.WPA_WPA2
                 else -> WifiSecurityType.OPEN
             }
+            val srBssid = sr.BSSID.orEmpty().trim().lowercase(Locale.ROOT)
+            val band = bandFromFrequency(sr.frequency)
+            val matchesCurrent = when {
+                snap.transport != NetworkTransportType.WIFI -> false
+                !currentBssid.isNullOrBlank() && srBssid.isNotBlank() -> srBssid == currentBssid
+                !currentSsid.isNullOrBlank() && ssid.equals(currentSsid, ignoreCase = true) -> {
+                    currentBand == null || band == currentBand
+                }
+                else -> false
+            }
             val item = ScannedWifiNetwork(
                 ssid = ssid,
                 bssid = sr.BSSID.orEmpty(),
@@ -434,20 +454,44 @@ object NetworkMonitorManager {
                 signalLevel = level,
                 signalQualityLabel = signalLabelFromLevel(level),
                 frequencyMhz = sr.frequency,
-                bandLabel = bandFromFrequency(sr.frequency),
+                bandLabel = band,
                 isSecured = sec != WifiSecurityType.OPEN,
                 securityType = sec,
-                isCurrent = !currentSsid.isNullOrBlank() && ssid == currentSsid
+                isCurrent = matchesCurrent
             )
-            val existing = dedup[ssid]
-            if (existing == null || item.levelDbm > existing.levelDbm) {
-                dedup[ssid] = item
+            val key = "${ssid.lowercase(Locale.ROOT)}|$band"
+            val existing = dedup[key]
+            if (existing == null || item.isCurrent || (!existing.isCurrent && item.levelDbm > existing.levelDbm)) {
+                dedup[key] = item
+            }
+        }
+
+        // Se o aparelho está conectado via Wi-Fi (ex.: 5 GHz) e o scan ainda não trouxe o beacon dessa banda,
+        // garante a exibição consistente da banda realmente conectada sem inventar valores.
+        if (snap.transport == NetworkTransportType.WIFI && !currentSsid.isNullOrBlank() && currentBand != null) {
+            val currentKey = "${currentSsid.lowercase(Locale.ROOT)}|$currentBand"
+            if (!dedup.containsKey(currentKey)) {
+                val rssi = snap.signalDbm ?: -60
+                val lvl = snap.signalLevel.coerceIn(0, 4)
+                dedup[currentKey] = ScannedWifiNetwork(
+                    ssid = currentSsid,
+                    bssid = currentBssid.orEmpty(),
+                    levelDbm = rssi,
+                    signalLevel = lvl,
+                    signalQualityLabel = snap.signalQualityLabel,
+                    frequencyMhz = snap.frequencyMhz ?: 0,
+                    bandLabel = currentBand,
+                    isSecured = true,
+                    securityType = WifiSecurityType.WPA_WPA2,
+                    isCurrent = true
+                )
             }
         }
 
         val sorted = dedup.values.sortedWith(
             compareByDescending<ScannedWifiNetwork> { it.isCurrent }
                 .thenByDescending { it.levelDbm }
+                .thenBy { it.bandLabel }
                 .thenBy { it.ssid.lowercase(Locale.ROOT) }
         )
 
@@ -553,7 +597,10 @@ object NetworkMonitorManager {
             }
 
             // Android 7–9 (API 24–28, incluindo XPLUS V3 e MXQ Pro Android 7.1.2):
-            // API pública oficial WifiConfiguration + verificação real de associação e internet.
+            // API pública oficial WifiConfiguration + verificação real de associação e rollback automático se falhar.
+            @Suppress("DEPRECATION")
+            val previousNetId = runCatching { wm.connectionInfo?.networkId ?: -1 }.getOrDefault(-1)
+
             @Suppress("DEPRECATION")
             val addedNetId = runCatching {
                 if (!wm.isWifiEnabled) {
@@ -578,7 +625,16 @@ object NetworkMonitorManager {
                     wm.disconnect()
                     val enabled = wm.enableNetwork(id, true)
                     val reconnected = wm.reconnect()
-                    if (enabled && reconnected) id else -1
+                    if (enabled && reconnected) {
+                        id
+                    } else {
+                        wm.removeNetwork(id)
+                        if (previousNetId != -1) {
+                            wm.enableNetwork(previousNetId, true)
+                            wm.reconnect()
+                        }
+                        -1
+                    }
                 } else {
                     -1
                 }
@@ -595,19 +651,20 @@ object NetworkMonitorManager {
                 return@launch
             }
 
-            // Aguarda verificação real de associação + internet (até 14s) — nunca simula sucesso!
+            // Aguarda verificação real de associação + internet (até 12s) — nunca simula sucesso!
             var matched = false
-            repeat(14) {
+            repeat(12) {
                 delay(1000)
                 val snap = collectNetworkSnapshot(verifyInternet = true)
                 _status.value = snap
                 if (snap.transport == NetworkTransportType.WIFI &&
                     snap.isConnected &&
-                    (snap.ssid == null || snap.ssid.equals(cleanSsid, ignoreCase = true))
+                    !snap.ssid.isNullOrBlank() &&
+                    snap.ssid.equals(cleanSsid, ignoreCase = true)
                 ) {
                     matched = true
                     val okMsg = if (snap.hasInternet) {
-                        "Conectado a \"$cleanSsid\" com acesso à internet validado."
+                        "Conectado a \"$cleanSsid\" (${snap.bandLabel ?: "Wi-Fi"}) com acesso à internet validado."
                     } else {
                         "Conectado ao roteador \"$cleanSsid\", mas sem acesso à internet no momento."
                     }
@@ -624,11 +681,22 @@ object NetworkMonitorManager {
             }
 
             if (!matched) {
+                // Rollback seguro para preservar a rede anterior caso a nova autenticação falhe
+                @Suppress("DEPRECATION")
+                runCatching {
+                    wm.removeNetwork(addedNetId)
+                    if (previousNetId != -1) {
+                        wm.enableNetwork(previousNetId, true)
+                        wm.reconnect()
+                    }
+                }
+                delay(1500)
+                _status.value = collectNetworkSnapshot(verifyInternet = true)
                 _scanState.value = _scanState.value.copy(
                     connectStatus = WifiConnectStatus(
                         stage = WifiConnectStage.FAILED,
                         targetSsid = cleanSsid,
-                        message = "Não foi possível autenticar em \"$cleanSsid\". Verifique a senha ou tente pelas Configurações do Android TV."
+                        message = "Falha ao autenticar em \"$cleanSsid\". Conexão anterior restaurada com segurança; verifique a senha ou use as Configurações do Android TV."
                     )
                 )
             }

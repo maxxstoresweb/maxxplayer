@@ -23,6 +23,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * Motor real de Teste de Velocidade para o Popup de Internet do MAXX Player.
@@ -81,15 +82,23 @@ object SpeedTestManager {
                 uploadMbps = null,
                 pingMs = null,
                 jitterMs = null,
+                stabilityLabel = "--",
+                speedSamplesMbps = emptyList(),
                 statusMessage = "Medindo latência (ping) e variação (jitter)...",
                 errorMessage = null,
                 recommendations = emptyList()
             )
 
             try {
-                // ── FASE 1: PING + JITTER (6 sondas reais) ───────────────────
+                // ── FASE 1: PING + JITTER (1 sonda warm-up descartada + 6 sondas reais) ──
                 val pingSamples = mutableListOf<Long>()
                 var activePingUrl = PING_URLS.first()
+                // Sonda inicial de aquecimento para descartar latência fria de DNS/TLS
+                val warmup = measureSinglePingMs(activePingUrl)
+                if (warmup == null) {
+                    activePingUrl = PING_URLS.last()
+                    measureSinglePingMs(activePingUrl)
+                }
                 for (i in 0 until 6) {
                     if (!isActive) throw CancellationException()
                     val rtt = measureSinglePingMs(activePingUrl) ?: run {
@@ -121,6 +130,7 @@ object SpeedTestManager {
 
                 val finalPingMs = pingSamples.sorted()[pingSamples.size / 2].toInt()
                 val finalJitterMs = computeJitterMs(pingSamples)
+                val dlSamples = ArrayList<Double>(28)
 
                 // ── FASE 2: DOWNLOAD REAL (até 10 MB ou 8s) ──────────────────
                 _uiState.value = _uiState.value.copy(
@@ -128,6 +138,7 @@ object SpeedTestManager {
                     progress = 0.22f,
                     pingMs = finalPingMs,
                     jitterMs = finalJitterMs,
+                    speedSamplesMbps = emptyList(),
                     statusMessage = "Transferindo dados reais de download..."
                 )
 
@@ -135,11 +146,16 @@ object SpeedTestManager {
                 var usedServer = "Cloudflare Edge"
                 for ((url, label) in DOWNLOAD_URLS) {
                     if (!isActive) throw CancellationException()
+                    dlSamples.clear()
                     val result = runDownloadMeasurement(url) { frac, mbps ->
+                        if (dlSamples.size < 28 && mbps > 0.0) {
+                            dlSamples.add(mbps)
+                        }
                         _uiState.value = _uiState.value.copy(
                             progress = 0.22f + frac * 0.48f,
                             liveMbps = mbps,
                             downloadMbps = mbps,
+                            speedSamplesMbps = dlSamples.toList(),
                             serverLabel = label
                         )
                     }
@@ -180,7 +196,8 @@ object SpeedTestManager {
                 }
 
                 val nowLabel = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date())
-                val recs = buildRecommendations(measuredDownload, measuredUpload, finalPingMs, finalJitterMs)
+                val stabilityLabel = computeStabilityLabel(finalJitterMs, dlSamples)
+                val recs = buildRecommendations(measuredDownload, measuredUpload, finalPingMs, finalJitterMs, stabilityLabel)
                 val entry = SpeedTestHistoryEntry(
                     timestampLabel = nowLabel,
                     transportLabel = transportLabel,
@@ -200,6 +217,8 @@ object SpeedTestManager {
                     uploadMbps = measuredUpload,
                     pingMs = finalPingMs,
                     jitterMs = finalJitterMs,
+                    stabilityLabel = stabilityLabel,
+                    speedSamplesMbps = dlSamples.toList(),
                     serverLabel = usedServer,
                     measuredAtLabel = nowLabel,
                     statusMessage = if (measuredUpload != null) {
@@ -380,40 +399,94 @@ object SpeedTestManager {
         }.getOrNull()
     }
 
-    // ── Recomendações Transparentes por Critérios Reais ──────────────────────
+    // ── Recomendações Transparentes por Critérios Reais (Mbps + Ping + Jitter + Estabilidade) ──
+
+    private fun computeStabilityLabel(jitterMs: Int?, samples: List<Double>): String {
+        val jitter = jitterMs ?: 0
+        val steadySamples = if (samples.size > 4) samples.drop(2) else samples
+        val cv = if (steadySamples.size >= 3) {
+            val mean = steadySamples.average()
+            if (mean > 0.1) {
+                val variance = steadySamples.sumOf { (it - mean) * (it - mean) } / steadySamples.size
+                sqrt(variance) / mean
+            } else 0.0
+        } else 0.0
+
+        return when {
+            jitter <= 25 && cv <= 0.25 -> "Estável"
+            jitter <= 60 && cv <= 0.45 -> "Oscilante"
+            else -> "Instável"
+        }
+    }
 
     private fun buildRecommendations(
         downloadMbps: Double,
         uploadMbps: Double?,
         pingMs: Int,
-        jitterMs: Int?
+        jitterMs: Int?,
+        stabilityLabel: String
     ): List<StreamingRecommendation> {
         val jitter = jitterMs ?: 0
+        val dlStr = String.format(Locale.US, "%.1f Mbps", downloadMbps)
+
         val browseStatus = when {
             downloadMbps >= 3.0 && pingMs <= 250 -> QualityTierStatus.RECOMMENDED
             downloadMbps >= 1.5 -> QualityTierStatus.LIMITED
             else -> QualityTierStatus.NOT_RECOMMENDED
         }
+        val browseReason = when (browseStatus) {
+            QualityTierStatus.RECOMMENDED -> "OK: $dlStr • ping ${pingMs}ms"
+            QualityTierStatus.LIMITED -> "Banda reduzida ($dlStr) ou ping alto (${pingMs}ms)"
+            QualityTierStatus.NOT_RECOMMENDED -> "Abaixo do mínimo (1.5 Mbps)"
+        }
+
         val hdStatus = when {
             downloadMbps >= 10.0 && pingMs <= 140 && jitter <= 40 -> QualityTierStatus.RECOMMENDED
             downloadMbps >= 6.0 && pingMs <= 220 -> QualityTierStatus.LIMITED
             else -> QualityTierStatus.NOT_RECOMMENDED
         }
+        val hdReason = when (hdStatus) {
+            QualityTierStatus.RECOMMENDED -> "OK: $dlStr • jitter ±${jitter}ms • $stabilityLabel"
+            QualityTierStatus.LIMITED -> when {
+                downloadMbps < 10.0 -> "Limitada: $dlStr < 10 Mbps p/ HD constante"
+                jitter > 40 -> "Limitada: jitter ±${jitter}ms > 40ms"
+                else -> "Limitada: ping ${pingMs}ms > 140ms"
+            }
+            QualityTierStatus.NOT_RECOMMENDED -> "Insuficiente: $dlStr < 6 Mbps"
+        }
+
         val uhdStatus = when {
-            downloadMbps >= 25.0 && pingMs <= 100 && jitter <= 30 -> QualityTierStatus.RECOMMENDED
-            downloadMbps >= 18.0 && pingMs <= 160 -> QualityTierStatus.LIMITED
+            downloadMbps >= 25.0 && pingMs <= 100 && jitter <= 30 && stabilityLabel != "Instável" -> QualityTierStatus.RECOMMENDED
+            downloadMbps >= 18.0 && pingMs <= 160 && jitter <= 60 -> QualityTierStatus.LIMITED
             else -> QualityTierStatus.NOT_RECOMMENDED
         }
+        val uhdReason = when (uhdStatus) {
+            QualityTierStatus.RECOMMENDED -> "OK: $dlStr • jitter ±${jitter}ms • $stabilityLabel"
+            QualityTierStatus.LIMITED -> when {
+                downloadMbps < 25.0 -> "Limitada: $dlStr < 25 Mbps p/ 4K"
+                jitter > 30 -> "Limitada: jitter ±${jitter}ms > 30ms"
+                pingMs > 100 -> "Limitada: ping ${pingMs}ms > 100ms"
+                else -> "Limitada: rota $stabilityLabel"
+            }
+            QualityTierStatus.NOT_RECOMMENDED -> if (downloadMbps < 18.0) "Insuficiente: $dlStr < 18 Mbps" else "Instável: jitter ±${jitter}ms / ping ${pingMs}ms"
+        }
+
         val multiStatus = when {
             downloadMbps >= 50.0 && (uploadMbps == null || uploadMbps >= 8.0) && pingMs <= 80 && jitter <= 25 -> QualityTierStatus.RECOMMENDED
             downloadMbps >= 30.0 && pingMs <= 140 -> QualityTierStatus.LIMITED
             else -> QualityTierStatus.NOT_RECOMMENDED
         }
+        val multiReason = when (multiStatus) {
+            QualityTierStatus.RECOMMENDED -> "OK: $dlStr • up ok • jitter ±${jitter}ms"
+            QualityTierStatus.LIMITED -> if (downloadMbps < 50.0) "Limitada: $dlStr < 50 Mbps" else "Limitada: latência/jitter acima do ideal"
+            QualityTierStatus.NOT_RECOMMENDED -> "Insuficiente: $dlStr < 30 Mbps"
+        }
+
         return listOf(
-            StreamingRecommendation("Navegação", "≥ 3 Mbps • ping ≤ 250 ms", browseStatus),
-            StreamingRecommendation("Streaming HD", "≥ 10 Mbps • ping ≤ 140 ms", hdStatus),
-            StreamingRecommendation("Streaming 4K", "≥ 25 Mbps • ping ≤ 100 ms", uhdStatus),
-            StreamingRecommendation("Múltiplas telas", "≥ 50 Mbps • baixa latência", multiStatus)
+            StreamingRecommendation("Navegação", "≥ 3 Mbps • ping ≤ 250 ms", browseStatus, browseReason),
+            StreamingRecommendation("Streaming HD", "≥ 10 Mbps • ping ≤ 140ms • jitter ≤ 40ms", hdStatus, hdReason),
+            StreamingRecommendation("Streaming 4K", "≥ 25 Mbps • ping ≤ 100ms • jitter ≤ 30ms", uhdStatus, uhdReason),
+            StreamingRecommendation("Múltiplas telas", "≥ 50 Mbps • ping ≤ 80ms • jitter ≤ 25ms", multiStatus, multiReason)
         )
     }
 

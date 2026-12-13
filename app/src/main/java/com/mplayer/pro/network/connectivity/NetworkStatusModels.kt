@@ -38,6 +38,7 @@ data class NetworkStatusSnapshot(
     val hasInternet: Boolean = false,
     val isWifiEnabled: Boolean = false,
     val ssid: String? = null,
+    val bssid: String? = null,
     val signalDbm: Int? = null,
     val signalLevel: Int = 0, // 0..4
     val signalQualityLabel: String = "Indisponível",
@@ -111,7 +112,8 @@ enum class QualityTierStatus(val label: String) {
 data class StreamingRecommendation(
     val category: String,
     val criteria: String,
-    val status: QualityTierStatus
+    val status: QualityTierStatus,
+    val reason: String = ""
 )
 
 data class SpeedTestHistoryEntry(
@@ -131,6 +133,8 @@ data class SpeedTestUiState(
     val uploadMbps: Double? = null,
     val pingMs: Int? = null,
     val jitterMs: Int? = null,
+    val stabilityLabel: String = "--",
+    val speedSamplesMbps: List<Double> = emptyList(),
     val statusMessage: String = "Toque em Iniciar para medir sua internet real.",
     val serverLabel: String = "Cloudflare Edge",
     val measuredAtLabel: String? = null,
