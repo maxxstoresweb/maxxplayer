@@ -744,11 +744,12 @@ private fun SectionAparencia(dc: DynamicColorPalette) {
                     "SUNNY" to "Sol / Verão",
                     "WIND" to "Vento / Outono (Folhas)",
                     "SPRING" to "Primavera (Pétalas)",
-                    "CHRISTMAS" to "Natal (Luzes + Gorro na Logo)",
-                    "NEW_YEAR" to "Ano-Novo (Estrelas Douradas)",
-                    "EASTER" to "Páscoa (Detalhes Pastel)",
-                    "CARNIVAL" to "Carnaval (Confetes)",
-                    "FESTA_JUNINA" to "Festa Junina (Bandeirinhas)"
+                    "CHRISTMAS" to "Natal (Microiluminação + Logo)",
+                    "NEW_YEAR" to "Ano-Novo (Ouro e Platina)",
+                    "EASTER" to "Páscoa (Pastel e Florais)",
+                    "CARNIVAL" to "Carnaval (Prisma e Fitas)",
+                    "FESTA_JUNINA" to "Festa Junina (Mini-Bandeirinhas)",
+                    "COMBO_RAIN_XMAS" to "Combo: Chuva + Natal (Sem Poluição)"
                 )
             }
             var devIdx by remember { mutableIntStateOf(0) }
@@ -837,13 +838,6 @@ private fun SectionSistema(
             accent = dc.focus,
             toggle = true,
             onClick = { epgOn = !epgOn }
-        )
-        DrawerItem(
-            label = "Teste de Velocidade",
-            detail = "Abrir",
-            icon = Icons.Default.Speed,
-            accent = dc.focus,
-            onClick = { onNavigate("/settings/speed-test") }
         )
         // Separador antes de Sair (grupo destrutivo)
         Box(

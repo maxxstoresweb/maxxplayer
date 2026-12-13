@@ -259,6 +259,8 @@ object WeatherManager {
     /**
      * Testador Visual DEV (Fase 8): ativa um preset limpo e determinístico de teste,
      * sempre sinalizado como simulação visual (nunca como previsão real).
+     * Isola clima/estação de feriados automáticos (ex.: Dezembro/Natal) para validação pura,
+     * e inclui o preset COMBO_RAIN_XMAS para testar composição simultânea limpa.
      */
     fun applyDevVisualTestPreset(presetKey: String) {
         when (presetKey.uppercase()) {
@@ -267,45 +269,160 @@ object WeatherManager {
                     masterEnabled = true,
                     weatherMode = WeatherEffectMode.AUTO,
                     manualCondition = null,
+                    seasonsEnabled = true,
                     manualSeasonOverride = null,
+                    holidaysEnabled = true,
                     manualHolidayOverride = null
                 )
             }
             "RAIN" -> updateSettings {
-                it.copy(masterEnabled = true, weatherMode = WeatherEffectMode.MANUAL, manualCondition = AtmosphericCondition.RAIN, manualSeasonOverride = null, manualHolidayOverride = null, intensity = EffectIntensity.NORMAL)
+                it.copy(
+                    masterEnabled = true,
+                    weatherMode = WeatherEffectMode.MANUAL,
+                    manualCondition = AtmosphericCondition.RAIN,
+                    seasonsEnabled = false,
+                    manualSeasonOverride = null,
+                    manualHolidayOverride = CommemorativeEvent.NONE,
+                    intensity = EffectIntensity.NORMAL
+                )
             }
             "STORM" -> updateSettings {
-                it.copy(masterEnabled = true, weatherMode = WeatherEffectMode.MANUAL, manualCondition = AtmosphericCondition.STORM, manualSeasonOverride = null, manualHolidayOverride = null, intensity = EffectIntensity.NORMAL)
+                it.copy(
+                    masterEnabled = true,
+                    weatherMode = WeatherEffectMode.MANUAL,
+                    manualCondition = AtmosphericCondition.STORM,
+                    seasonsEnabled = false,
+                    manualSeasonOverride = null,
+                    manualHolidayOverride = CommemorativeEvent.NONE,
+                    intensity = EffectIntensity.NORMAL
+                )
             }
             "SUNNY" -> updateSettings {
-                it.copy(masterEnabled = true, weatherMode = WeatherEffectMode.MANUAL, manualCondition = AtmosphericCondition.SUNNY, manualSeasonOverride = Season.SUMMER, manualHolidayOverride = null, intensity = EffectIntensity.NORMAL)
+                it.copy(
+                    masterEnabled = true,
+                    weatherMode = WeatherEffectMode.MANUAL,
+                    manualCondition = AtmosphericCondition.SUNNY,
+                    seasonsEnabled = true,
+                    manualSeasonOverride = Season.SUMMER,
+                    manualHolidayOverride = CommemorativeEvent.NONE,
+                    intensity = EffectIntensity.NORMAL
+                )
             }
             "FROST" -> updateSettings {
-                it.copy(masterEnabled = true, weatherMode = WeatherEffectMode.MANUAL, manualCondition = AtmosphericCondition.FROST, manualSeasonOverride = Season.WINTER, manualHolidayOverride = null, intensity = EffectIntensity.NORMAL)
+                it.copy(
+                    masterEnabled = true,
+                    weatherMode = WeatherEffectMode.MANUAL,
+                    manualCondition = AtmosphericCondition.FROST,
+                    seasonsEnabled = true,
+                    manualSeasonOverride = Season.WINTER,
+                    manualHolidayOverride = CommemorativeEvent.NONE,
+                    intensity = EffectIntensity.NORMAL
+                )
             }
             "SNOW" -> updateSettings {
-                it.copy(masterEnabled = true, weatherMode = WeatherEffectMode.MANUAL, manualCondition = AtmosphericCondition.SNOW, manualSeasonOverride = Season.WINTER, manualHolidayOverride = null, intensity = EffectIntensity.NORMAL)
+                it.copy(
+                    masterEnabled = true,
+                    weatherMode = WeatherEffectMode.MANUAL,
+                    manualCondition = AtmosphericCondition.SNOW,
+                    seasonsEnabled = true,
+                    manualSeasonOverride = Season.WINTER,
+                    manualHolidayOverride = CommemorativeEvent.NONE,
+                    intensity = EffectIntensity.NORMAL
+                )
             }
             "WIND", "AUTUMN" -> updateSettings {
-                it.copy(masterEnabled = true, weatherMode = WeatherEffectMode.MANUAL, manualCondition = AtmosphericCondition.WIND, manualSeasonOverride = Season.AUTUMN, manualHolidayOverride = null, intensity = EffectIntensity.NORMAL)
+                it.copy(
+                    masterEnabled = true,
+                    weatherMode = WeatherEffectMode.MANUAL,
+                    manualCondition = AtmosphericCondition.WIND,
+                    seasonsEnabled = true,
+                    manualSeasonOverride = Season.AUTUMN,
+                    manualHolidayOverride = CommemorativeEvent.NONE,
+                    intensity = EffectIntensity.NORMAL
+                )
             }
             "SPRING" -> updateSettings {
-                it.copy(masterEnabled = true, weatherMode = WeatherEffectMode.MANUAL, manualCondition = AtmosphericCondition.SPRING, manualSeasonOverride = Season.SPRING, manualHolidayOverride = null, intensity = EffectIntensity.NORMAL)
+                it.copy(
+                    masterEnabled = true,
+                    weatherMode = WeatherEffectMode.MANUAL,
+                    manualCondition = AtmosphericCondition.SPRING,
+                    seasonsEnabled = true,
+                    manualSeasonOverride = Season.SPRING,
+                    manualHolidayOverride = CommemorativeEvent.NONE,
+                    intensity = EffectIntensity.NORMAL
+                )
             }
             "CHRISTMAS" -> updateSettings {
-                it.copy(masterEnabled = true, holidaysEnabled = true, manualHolidayOverride = CommemorativeEvent.CHRISTMAS, intensity = EffectIntensity.NORMAL)
+                it.copy(
+                    masterEnabled = true,
+                    weatherMode = WeatherEffectMode.OFF,
+                    manualCondition = null,
+                    seasonsEnabled = false,
+                    manualSeasonOverride = null,
+                    holidaysEnabled = true,
+                    manualHolidayOverride = CommemorativeEvent.CHRISTMAS,
+                    intensity = EffectIntensity.NORMAL
+                )
             }
             "NEW_YEAR" -> updateSettings {
-                it.copy(masterEnabled = true, holidaysEnabled = true, manualHolidayOverride = CommemorativeEvent.NEW_YEAR, intensity = EffectIntensity.NORMAL)
+                it.copy(
+                    masterEnabled = true,
+                    weatherMode = WeatherEffectMode.OFF,
+                    manualCondition = null,
+                    seasonsEnabled = false,
+                    manualSeasonOverride = null,
+                    holidaysEnabled = true,
+                    manualHolidayOverride = CommemorativeEvent.NEW_YEAR,
+                    intensity = EffectIntensity.NORMAL
+                )
             }
             "EASTER" -> updateSettings {
-                it.copy(masterEnabled = true, holidaysEnabled = true, manualHolidayOverride = CommemorativeEvent.EASTER, intensity = EffectIntensity.NORMAL)
+                it.copy(
+                    masterEnabled = true,
+                    weatherMode = WeatherEffectMode.OFF,
+                    manualCondition = null,
+                    seasonsEnabled = false,
+                    manualSeasonOverride = null,
+                    holidaysEnabled = true,
+                    manualHolidayOverride = CommemorativeEvent.EASTER,
+                    intensity = EffectIntensity.NORMAL
+                )
             }
             "CARNIVAL" -> updateSettings {
-                it.copy(masterEnabled = true, holidaysEnabled = true, manualHolidayOverride = CommemorativeEvent.CARNIVAL, intensity = EffectIntensity.NORMAL)
+                it.copy(
+                    masterEnabled = true,
+                    weatherMode = WeatherEffectMode.OFF,
+                    manualCondition = null,
+                    seasonsEnabled = false,
+                    manualSeasonOverride = null,
+                    holidaysEnabled = true,
+                    manualHolidayOverride = CommemorativeEvent.CARNIVAL,
+                    intensity = EffectIntensity.NORMAL
+                )
             }
             "FESTA_JUNINA" -> updateSettings {
-                it.copy(masterEnabled = true, holidaysEnabled = true, manualHolidayOverride = CommemorativeEvent.FESTA_JUNINA, intensity = EffectIntensity.NORMAL)
+                it.copy(
+                    masterEnabled = true,
+                    weatherMode = WeatherEffectMode.OFF,
+                    manualCondition = null,
+                    seasonsEnabled = false,
+                    manualSeasonOverride = null,
+                    holidaysEnabled = true,
+                    manualHolidayOverride = CommemorativeEvent.FESTA_JUNINA,
+                    intensity = EffectIntensity.NORMAL
+                )
+            }
+            "COMBO_RAIN_XMAS" -> updateSettings {
+                it.copy(
+                    masterEnabled = true,
+                    weatherMode = WeatherEffectMode.MANUAL,
+                    manualCondition = AtmosphericCondition.RAIN,
+                    seasonsEnabled = false,
+                    manualSeasonOverride = null,
+                    holidaysEnabled = true,
+                    manualHolidayOverride = CommemorativeEvent.CHRISTMAS,
+                    intensity = EffectIntensity.NORMAL
+                )
             }
         }
     }
@@ -594,21 +711,21 @@ object WeatherManager {
         val hasAnyVisualEffect = overlayCondition != null || activeHoliday != CommemorativeEvent.NONE || frostBorder
 
         val baseMaxParticles = when (overlayCondition) {
-            AtmosphericCondition.STORM, AtmosphericCondition.HEAVY_RAIN -> if (isEco) 34 else 66
-            AtmosphericCondition.RAIN, AtmosphericCondition.NIGHT_RAIN -> if (isEco) 28 else 52
-            AtmosphericCondition.LIGHT_RAIN -> if (isEco) 20 else 38
-            AtmosphericCondition.SNOW -> if (isEco) 26 else 48
-            AtmosphericCondition.FROST -> if (isEco) 18 else 32
-            AtmosphericCondition.WIND -> if (isEco) 18 else 32
-            AtmosphericCondition.SPRING -> if (isEco) 18 else 32
-            AtmosphericCondition.SUNNY, AtmosphericCondition.PARTLY_CLOUDY_DAY -> if (isEco) 14 else 26
-            AtmosphericCondition.NIGHT, AtmosphericCondition.NIGHT_CLOUDY -> if (isEco) 20 else 38
-            AtmosphericCondition.CLOUDY, AtmosphericCondition.FOG -> if (isEco) 10 else 18
-            null -> if (activeHoliday != CommemorativeEvent.NONE) (if (isEco) 16 else 30) else 0
+            AtmosphericCondition.STORM, AtmosphericCondition.HEAVY_RAIN -> if (isEco) 28 else 48
+            AtmosphericCondition.RAIN, AtmosphericCondition.NIGHT_RAIN -> if (isEco) 22 else 38
+            AtmosphericCondition.LIGHT_RAIN -> if (isEco) 14 else 26
+            AtmosphericCondition.SNOW -> if (isEco) 18 else 32
+            AtmosphericCondition.FROST -> if (isEco) 8 else 14
+            AtmosphericCondition.WIND -> if (isEco) 10 else 16
+            AtmosphericCondition.SPRING -> if (isEco) 10 else 16
+            AtmosphericCondition.SUNNY, AtmosphericCondition.PARTLY_CLOUDY_DAY -> if (isEco) 6 else 12
+            AtmosphericCondition.NIGHT, AtmosphericCondition.NIGHT_CLOUDY -> if (isEco) 14 else 24
+            AtmosphericCondition.CLOUDY, AtmosphericCondition.FOG -> if (isEco) 6 else 10
+            null -> if (activeHoliday != CommemorativeEvent.NONE) (if (isEco) 8 else 14) else 0
         }
         val animScale = if (settings.reduceAnimations) 0.45f else 1.0f
         val maxParticles = (baseMaxParticles * effectiveIntensity.multiplier * animScale).toInt()
-            .let { if (hasAnyVisualEffect) it.coerceAtLeast(8) else 0 }
+            .let { if (hasAnyVisualEffect) it.coerceAtLeast(6) else 0 }
 
         val tint = when {
             isRain -> Color(0xFF4FC3F7)
@@ -623,7 +740,7 @@ object WeatherManager {
         val simParts = buildList {
             if (isManualWeather) add(settings.manualCondition!!.label)
             settings.manualSeasonOverride?.let { add(it.label) }
-            settings.manualHolidayOverride?.let { add(it.label) }
+            settings.manualHolidayOverride?.takeIf { it != CommemorativeEvent.NONE }?.let { add(it.label) }
         }
 
         return state.copy(

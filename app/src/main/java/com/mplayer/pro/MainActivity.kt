@@ -82,8 +82,11 @@ import com.mplayer.pro.core.components.CinemaCoreVolumeHud
 import com.mplayer.pro.core.volume.VolumeController
 import com.mplayer.pro.core.volume.VolumeDirection
 import com.mplayer.pro.features.details.DetailActionButton
+import com.mplayer.pro.features.network.InternetPopupDialog
 import com.mplayer.pro.features.weather.WeatherPopupDialog
 import com.mplayer.pro.features.weather.WeatherScreen
+import com.mplayer.pro.network.connectivity.NetworkMonitorManager
+import com.mplayer.pro.network.connectivity.SpeedTestManager
 import com.mplayer.pro.weather.AtmosphericOverlay
 import com.mplayer.pro.weather.WeatherManager
 
@@ -103,6 +106,10 @@ class MainActivity : ComponentActivity() {
 
         // Inicializar Gerenciador Global de Clima e Efeitos Atmosféricos
         WeatherManager.ensureInitialized(this)
+
+        // Inicializar Monitor Reativo de Conectividade Wi-Fi / Ethernet e Motor de Teste de Velocidade
+        NetworkMonitorManager.ensureInitialized(this)
+        SpeedTestManager.ensureInitialized(this)
         
         // Inicializar Performance Monitoring
         try {
@@ -143,7 +150,10 @@ class MainActivity : ComponentActivity() {
                     
                     val topNavFocusRequester = remember { FocusRequester() }
                     val weatherPillFocusRequester = remember { FocusRequester() }
+                    val internetButtonFocusRequester = remember { FocusRequester() }
                     var restoreWeatherPillFocusTick by remember { mutableStateOf(0) }
+                    var restoreInternetButtonFocusTick by remember { mutableStateOf(0) }
+                    var isHomeLoadingState by remember { mutableStateOf(false) }
                     val rootFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
                                         // Ponte TopNav → primeira plataforma da Home ("Explorar por Plataforma").
                                         // A HomeScreen registra seu primeiro-card requester aqui (registerFirstPlatformFocus);
@@ -155,6 +165,7 @@ class MainActivity : ComponentActivity() {
                                         // A engrenagem da TopNav seta true; o Drawer overlay renderiza por cima (Home viva atrás).
                                         var settingsDrawerOpen by remember { mutableStateOf(false) }
                                         var showWeatherPopup by remember { mutableStateOf(false) }
+                                        var showInternetPopup by remember { mutableStateOf(false) }
                                         var showExitConfirmDialog by remember { mutableStateOf(false) }
                                         var globalExpirationRemainingMs by remember { mutableStateOf(SessionManager.getPanelEntitlementRemainingMs()) }
                                         var globalExpirationDialogOpen by remember {
@@ -247,6 +258,7 @@ class MainActivity : ComponentActivity() {
                         enabled = currentRoute != Screen.Splash.route &&
                             !settingsDrawerOpen &&
                             !showWeatherPopup &&
+                            !showInternetPopup &&
                             !globalExpirationDialogOpen &&
                             !showExitConfirmDialog
                     ) {
@@ -318,6 +330,8 @@ class MainActivity : ComponentActivity() {
                         composable(Screen.Home.route) {
                                                     BackHandler(
                                                         enabled = !settingsDrawerOpen &&
+                                                            !showWeatherPopup &&
+                                                            !showInternetPopup &&
                                                             !globalExpirationDialogOpen &&
                                                             !showExitConfirmDialog
                                                     ) {
@@ -327,6 +341,9 @@ class MainActivity : ComponentActivity() {
                                                     val homeState by homeViewModel.uiState.collectAsState()
                                                     val homeIsLoading by homeViewModel.isLoading.collectAsState()
                                                     val homeError by homeViewModel.error.collectAsState()
+                                                    androidx.compose.runtime.LaunchedEffect(homeIsLoading) {
+                                                        isHomeLoadingState = homeIsLoading
+                                                    }
                                                     androidx.compose.runtime.LaunchedEffect(Unit) {
                                                         homeViewModel.loadHome()
                                                     }
@@ -655,16 +672,6 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                         }
-                        composable(Screen.SpeedTest.route) {
-                            com.mplayer.pro.features.settings.SpeedTestScreen(
-                                onBack = { navController.popBackStack() }
-                            )
-                        }
-                        composable(Screen.SettingsSpeedTest.route) {
-                            com.mplayer.pro.features.settings.SpeedTestScreen(
-                                onBack = { navController.popBackStack() }
-                            )
-                        }
                         composable(Screen.SettingsPlans.route) {
                             com.mplayer.pro.features.settings.SettingsPlansScreen(
                                 onBack = { navController.popBackStack() }
@@ -893,20 +900,32 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // Restaura o foco na pílula de clima do TopNav ao fechar o popup
+                    // Restaura o foco na pílula de clima ou no botão Wi-Fi do TopNav ao fechar os popups
                     LaunchedEffect(restoreWeatherPillFocusTick) {
                         if (restoreWeatherPillFocusTick > 0) {
                             delay(80)
                             runCatching { weatherPillFocusRequester.requestFocus() }
                         }
                     }
+                    LaunchedEffect(restoreInternetButtonFocusTick) {
+                        if (restoreInternetButtonFocusTick > 0) {
+                            delay(80)
+                            runCatching { internetButtonFocusRequester.requestFocus() }
+                        }
+                    }
 
                     // --- GLOBAL ATMOSPHERIC EFFECTS OVERLAY (Motor Ambiental Centralizado) ---
+                    // Suspenso em Splash, Login, Perfis, carregamento da Home, PIN/Parental, diálogos sensíveis e players fullscreen.
                     val weatherState by WeatherManager.uiState.collectAsState()
                     val isWeatherOverlayPaused = currentRoute == Screen.Splash.route ||
                         currentRoute == Screen.Login.route ||
+                        currentRoute == Screen.Profiles.route ||
+                        (currentRoute == Screen.Home.route && isHomeLoadingState) ||
+                        currentRoute == Screen.SettingsParental.route ||
                         globalExpirationDialogOpen ||
                         showExitConfirmDialog ||
+                        showWeatherPopup ||
+                        showInternetPopup ||
                         currentRoute.startsWith("player/") ||
                         currentRoute.startsWith("player?") ||
                         currentRoute.startsWith("youtube/") ||
@@ -946,7 +965,6 @@ class MainActivity : ComponentActivity() {
                         Screen.Settings.route,
                         Screen.SettingsPlans.route,
                         Screen.SettingsUpdate.route,
-                        Screen.SettingsSpeedTest.route,
                         Screen.SettingsEpg.route,
                         Screen.SettingsServer.route,
                         Screen.SettingsPlayer.route,
@@ -1000,6 +1018,8 @@ if ((currentRoute in topNavRoutes || isTvHomePreview) && !hideTopNavForMedia) {
                                                                                                                         } else null,
                                                             onWeatherQuickPopup = { if (!showWeatherPopup) showWeatherPopup = true },
                                                             weatherPillFocusRequester = weatherPillFocusRequester,
+                                                            onInternetPopup = { if (!showInternetPopup) showInternetPopup = true },
+                                                            internetButtonFocusRequester = internetButtonFocusRequester,
                                                             onNavigate = { route: String ->
                                                                                             if (route == Screen.Settings.route) {
                                                                                                 // Drawer de Configurações: abre como overlay modal (fiel Web), NÃO navega p/ tela cheia.
@@ -1064,7 +1084,6 @@ if ((currentRoute in topNavRoutes || isTvHomePreview) && !hideTopNavForMedia) {
                                                                 route == "/profiles" -> navController.navigate(Screen.Profiles.route)
                                                                 route == "/settings/plans" -> navController.navigate(Screen.SettingsPlans.route)
                                                                 route == "/settings/update" -> navController.navigate(Screen.SettingsUpdate.route)
-                                                                route == "/settings/speed-test" -> navController.navigate(Screen.SettingsSpeedTest.route)
                                                                 route == "/settings/about" -> navController.navigate(Screen.SettingsAbout.route)
                                                                 route == "/settings/parental" -> navController.navigate(Screen.SettingsParental.route)
                                                                 route == "/settings/server" -> navController.navigate(Screen.SettingsServer.route)
@@ -1144,6 +1163,15 @@ if ((currentRoute in topNavRoutes || isTvHomePreview) && !hideTopNavForMedia) {
                                                         onDismiss = {
                                                             showWeatherPopup = false
                                                             restoreWeatherPillFocusTick++
+                                                        }
+                                                    )
+                                                }
+
+                                                if (showInternetPopup) {
+                                                    InternetPopupDialog(
+                                                        onDismiss = {
+                                                            showInternetPopup = false
+                                                            restoreInternetButtonFocusTick++
                                                         }
                                                     )
                                                 }

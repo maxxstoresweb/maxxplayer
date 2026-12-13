@@ -1,6 +1,8 @@
 package com.mplayer.pro.features.homer.components
 
 import android.view.KeyEvent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -172,7 +174,12 @@ fun MaxxPoster(
             }
             .focusable()
     ) {
-        val focusedAmbientPlan = if (focused) {
+        val ambientFocusAlpha by animateFloatAsState(
+            targetValue = if (focused) 1f else 0f,
+            animationSpec = tween(durationMillis = 220),
+            label = "posterAmbientFocus"
+        )
+        val focusedAmbientPlan = if (focused || ambientFocusAlpha > 0.01f) {
             WeatherManager.uiState.collectAsState().value.ambientPlan
         } else {
             null
@@ -182,8 +189,13 @@ fun MaxxPoster(
                 .width(width)
                 .height(height)
                 .then(
-                    if (focused && focusedAmbientPlan != null) {
-                        Modifier.ambientPosterDecoration(focusedAmbientPlan, isFocused = true)
+                    if (ambientFocusAlpha > 0.01f && focusedAmbientPlan != null) {
+                        Modifier.ambientPosterDecoration(
+                            plan = focusedAmbientPlan,
+                            isFocused = focused,
+                            cornerRadiusDp = if (isRanked) 14f else 12f,
+                            focusProgress = ambientFocusAlpha
+                        )
                     } else {
                         Modifier
                     }

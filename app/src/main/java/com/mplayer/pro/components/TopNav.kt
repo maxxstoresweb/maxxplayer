@@ -26,10 +26,13 @@ import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.WbSunny
+import com.mplayer.pro.features.network.NetworkStatusVectorIcon
 import com.mplayer.pro.features.weather.WeatherVectorIcon
+import com.mplayer.pro.network.connectivity.NetworkMonitorManager
 import com.mplayer.pro.weather.AtmosphericCondition
 import com.mplayer.pro.weather.WeatherManager
 import com.mplayer.pro.weather.ambientLogoDecoration
+import com.mplayer.pro.weather.ambientTopNavCapsuleDecoration
 import com.mplayer.pro.weather.ambientTopNavDecoration
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -128,9 +131,12 @@ fun TopNav(
     // moveFocus(Down) genérico (frágil na Home), chama este callback. Na Home leva ao 1º card da plataforma.
     onDownFromTopNav: (() -> Unit)? = null,
     onWeatherQuickPopup: (() -> Unit)? = null,
-    weatherPillFocusRequester: FocusRequester? = null
+    weatherPillFocusRequester: FocusRequester? = null,
+    onInternetPopup: (() -> Unit)? = null,
+    internetButtonFocusRequester: FocusRequester? = null
 ) {
     val weatherState by WeatherManager.uiState.collectAsState()
+    val networkStatus by NetworkMonitorManager.status.collectAsState()
 
     val baseDc = LocalDynamicColors.current
 
@@ -274,9 +280,11 @@ fun TopNav(
                     Row(
                         // Cápsula EXTERNA que envolve todos os botões (fiel ao Web .items + menuBoxStyle):
                         // borderRadius 30dp, padding 25x5dp, bg branco 0.05, borda branco 0.1, blur(10)
+                        // Decorações ambientais V3 aderidas diretamente ao contorno da cápsula arredondada.
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
+                            .ambientTopNavCapsuleDecoration(weatherState.ambientPlan)
                             .clip(RoundedCornerShape(30.dp))
                             .background(Color.White.copy(alpha = 0.05f))
                             .border(width = 1.dp, color = Color.White.copy(alpha = 0.1f), shape = RoundedCornerShape(30.dp))
@@ -298,7 +306,7 @@ fun TopNav(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
                 var currentTime by remember { mutableStateOf(timeFormat.format(Date())) }
@@ -313,10 +321,13 @@ fun TopNav(
                 var isWeatherFocused by remember { mutableStateOf(false) }
                 val weatherScale by animateFloatAsState(if (isWeatherFocused) 1.05f else 1.0f)
 
-                // Clima interativo fiel à 2ª imagem (ícone + cidade em cima + temperatura embaixo; OK abre o Popup centralizado)
+                var isInternetFocused by remember { mutableStateOf(false) }
+                val internetScale by animateFloatAsState(if (isInternetFocused) 1.06f else 1.0f)
+
+                // Disposição oficial: [CLIMA 27°C] [WI-FI/ETHERNET] [HORÁRIO] [PERFIL] [CONFIGURAÇÕES]
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -380,6 +391,50 @@ fun TopNav(
                             )
                         }
                     }
+
+                    // Novo ícone reativo Wi-Fi / Ethernet ao lado do clima (OK abre Popup de Internet)
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .then(if (internetButtonFocusRequester != null) Modifier.focusRequester(internetButtonFocusRequester) else Modifier)
+                            .graphicsLayer(scaleX = internetScale, scaleY = internetScale)
+                            .clip(RoundedCornerShape(19.dp))
+                            .background(
+                                if (isInternetFocused) dc.focus.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.06f)
+                            )
+                            .focusRingShape(
+                                isFocused = isInternetFocused,
+                                color = dc.focus,
+                                shape = RoundedCornerShape(19.dp),
+                                strokeWidth = 2.dp
+                            )
+                            .onFocusChanged {
+                                if (it.isFocused) SoundManager.playFocus()
+                                isInternetFocused = it.isFocused
+                            }
+                            .onPreviewKeyEvent { keyEvent ->
+                                if (keyEvent.key == Key.DirectionDown && keyEvent.type == KeyEventType.KeyDown && onDownFromTopNav != null) {
+                                    onDownFromTopNav.invoke()
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                            .focusable()
+                            .clickable {
+                                SoundManager.playClick()
+                                onInternetPopup?.invoke()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        NetworkStatusVectorIcon(
+                            state = networkStatus.visualState,
+                            signalLevel = networkStatus.signalLevel,
+                            size = 22.dp,
+                            tintOverride = if (isInternetFocused) dc.focus else null
+                        )
+                    }
+
                     Text(
                         text = currentTime,
                         color = White,
