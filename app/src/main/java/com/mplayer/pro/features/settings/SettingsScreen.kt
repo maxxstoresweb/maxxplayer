@@ -709,6 +709,71 @@ private fun SectionAparencia(dc: DynamicColorPalette) {
                     WeatherManager.setPerformanceProfile(next)
                 }
             )
+
+            // Reduzir animações (mantém decorações visuais e reduz partículas em movimento)
+            DrawerItem(
+                label = "Reduzir animações",
+                detail = if (masterOn && s.reduceAnimations) "ON" else "OFF",
+                icon = Icons.Default.Speed,
+                accent = dc.focus,
+                toggle = true,
+                toggleChecked = masterOn && s.reduceAnimations,
+                enabled = masterOn,
+                onClick = { WeatherManager.setReduceAnimations(!s.reduceAnimations) }
+            )
+
+            // Restaurar padrões ambientais
+            DrawerItem(
+                label = "Restaurar padrões ambientais",
+                detail = "Padrão (Suave / Auto)",
+                icon = Icons.Default.Refresh,
+                accent = dc.focus,
+                onClick = { WeatherManager.restoreDefaultSettings() }
+            )
+        }
+
+        // Testador Visual DEV (Fase 8): exclusivo para variante DEBUG, nunca exposto em produção
+        if (com.mplayer.pro.BuildConfig.DEBUG) {
+            val devPresets = remember {
+                listOf(
+                    "CLEAR" to "Automático (Limpar teste)",
+                    "FROST" to "Geada / Gelo (Logo + TopNav + Pôster)",
+                    "RAIN" to "Chuva (Home + TopNav + Pôster)",
+                    "STORM" to "Temporal com Raios",
+                    "SNOW" to "Neve (Inverno Manual)",
+                    "SUNNY" to "Sol / Verão",
+                    "WIND" to "Vento / Outono (Folhas)",
+                    "SPRING" to "Primavera (Pétalas)",
+                    "CHRISTMAS" to "Natal (Luzes + Gorro na Logo)",
+                    "NEW_YEAR" to "Ano-Novo (Estrelas Douradas)",
+                    "EASTER" to "Páscoa (Detalhes Pastel)",
+                    "CARNIVAL" to "Carnaval (Confetes)",
+                    "FESTA_JUNINA" to "Festa Junina (Bandeirinhas)"
+                )
+            }
+            var devIdx by remember { mutableIntStateOf(0) }
+            SettingSectionTitle("Testador Visual (DEV • Simulação)", dc.focus) {
+                DrawerItem(
+                    label = "Ciclar preset visual (DEV)",
+                    detail = weatherState.ambientPlan.simulationLabel ?: "Automático",
+                    icon = Icons.Default.Tune,
+                    accent = dc.focus,
+                    showTopBorder = false,
+                    onClick = {
+                        devIdx = (devIdx + 1) % devPresets.size
+                        WeatherManager.applyDevVisualTestPreset(devPresets[devIdx].first)
+                    }
+                )
+                devPresets.drop(1).forEach { (key, title) ->
+                    DrawerItem(
+                        label = title,
+                        detail = "Testar",
+                        icon = Icons.Default.AutoAwesome,
+                        accent = dc.focus,
+                        onClick = { WeatherManager.applyDevVisualTestPreset(key) }
+                    )
+                }
+            }
         }
     }
 }

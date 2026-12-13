@@ -181,6 +181,13 @@ fun MaxxPoster(
             modifier = Modifier
                 .width(width)
                 .height(height)
+                .then(
+                    if (focused && focusedAmbientPlan != null) {
+                        Modifier.ambientPosterDecoration(focusedAmbientPlan, isFocused = true)
+                    } else {
+                        Modifier
+                    }
+                )
                 .clip(RoundedCornerShape(if (isRanked) 14.dp else 12.dp))
                 .border(
                     width = 2.dp,
@@ -190,13 +197,6 @@ fun MaxxPoster(
                         else -> Color.Transparent
                     },
                     shape = RoundedCornerShape(if (isRanked) 14.dp else 12.dp)
-                )
-                .then(
-                    if (focused && focusedAmbientPlan != null) {
-                        Modifier.ambientPosterDecoration(focusedAmbientPlan, isFocused = true)
-                    } else {
-                        Modifier
-                    }
                 )
                 .background(if (isRanked) Color(0xFF1A1A1A) else Color(0xFF0D0D0D)) // Web: ranked #1a1a1a / standard #0D0D0D
                 .then(

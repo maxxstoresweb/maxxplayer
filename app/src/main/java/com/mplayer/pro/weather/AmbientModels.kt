@@ -3,19 +3,33 @@ package com.mplayer.pro.weather
 import androidx.compose.ui.graphics.Color
 import java.util.Calendar
 
+/**
+ * 15 condições meteorológicas/ambientais completas (Fase 5.1):
+ * Sol, Parcialmente Nublado, Nublado, Neblina, Chuva Fraca, Chuva, Chuva Forte,
+ * Temporal/Raios, Geada/Gelo, Neve, Vento, Primavera, Noite Limpa, Noite Nublada, Lua com Chuva.
+ */
 enum class AtmosphericCondition(
     val label: String,
     val seasonLabel: String
 ) {
     SUNNY("Ensolarado", "Céu Limpo"),
-    CLOUDY("Nublado", "Nublado"),
+    PARTLY_CLOUDY_DAY("Parcialmente Nublado", "Sol entre Nuvens"),
+    CLOUDY("Nublado", "Céu Nublado"),
+    FOG("Neblina", "Neblina / Nevoeiro"),
+    LIGHT_RAIN("Chuva Fraca", "Garoa / Chuva Fraca"),
     RAIN("Chuva", "Chuva"),
-    STORM("Temporal", "Tempestade"),
-    FROST("Geada", "Frio Intenso / Geada"),
+    HEAVY_RAIN("Chuva Forte", "Chuva Forte"),
+    STORM("Temporal", "Tempestade com Raios"),
+    FROST("Geada", "Frio Intenso / Gelo"),
     SNOW("Neve", "Neve"),
     WIND("Vento", "Vento e Outono"),
     SPRING("Primavera", "Brisa de Primavera"),
-    NIGHT("Noite Limpa", "Noite Estrelada")
+    NIGHT("Noite Limpa", "Noite Estrelada"),
+    NIGHT_CLOUDY("Noite Nublada", "Noite Parcialmente Nublada"),
+    NIGHT_RAIN("Chuva Noturna", "Lua com Chuva");
+
+    val isRainy: Boolean
+        get() = this == LIGHT_RAIN || this == RAIN || this == HEAVY_RAIN || this == NIGHT_RAIN || this == STORM
 }
 
 enum class Season(val label: String) {
@@ -40,11 +54,15 @@ enum class WeatherEffectMode(val label: String) {
     OFF("Desativado")
 }
 
+/**
+ * Curva recalibrada para visibilidade real em televisores 720p/1080p:
+ * `Suave` (padrão) agora é claramente perceptível sem poluir a tela.
+ */
 enum class EffectIntensity(val label: String, val multiplier: Float) {
     OFF("Desligado", 0f),
-    SUBTLE("Suave", 0.55f),
-    NORMAL("Normal", 0.90f),
-    INTENSE("Intenso", 1.25f)
+    SUBTLE("Suave", 0.80f),
+    NORMAL("Normal", 1.05f),
+    INTENSE("Intenso", 1.35f)
 }
 
 enum class PerformanceProfile(val label: String) {
@@ -71,8 +89,48 @@ data class CityPreset(
 data class HourlyForecastItem(
     val timeLabel: String,
     val shortHourLabel: String,
+    val dayLabel: String = "Hoje",
     val temperatureC: Int,
-    val pictocode: Int,
+    val feltTemperatureC: Int? = null,
+    val humidity: Int? = null,
+    val windSpeedKmh: Int? = null,
+    val windGustKmh: Int? = null,
+    val precipProb: Int? = null,
+    val precipMm: Double? = null,
+    val uvIndex: Double? = null,
+    val isDaylight: Boolean = true,
+    val pictocode: Int = 0,
+    val condition: AtmosphericCondition
+)
+
+data class DailyForecastItem(
+    val dateIso: String,
+    val dayName: String,
+    val shortDate: String,
+    val minTempC: Int,
+    val maxTempC: Int,
+    val precipProb: Int? = null,
+    val precipMm: Double? = null,
+    val uvMax: Double? = null,
+    val windMaxKmh: Int? = null,
+    val windGustMaxKmh: Int? = null,
+    val sunrise: String? = null,
+    val sunset: String? = null,
+    val condition: AtmosphericCondition
+)
+
+/**
+ * Tendência semanal de longo prazo (modelo sazonal ECMWF SEAS5 — 30 dias).
+ * Nunca apresentada como previsão exata.
+ */
+data class WeeklyTrendItem(
+    val weekLabel: String,
+    val dateRange: String,
+    val avgMinC: Int,
+    val avgMaxC: Int,
+    val totalRainMm: Int,
+    val rainyDaysCount: Int,
+    val trendSummary: String,
     val condition: AtmosphericCondition
 )
 
@@ -85,13 +143,12 @@ data class AmbientSettings(
     val holidaysEnabled: Boolean = true,
     val manualHolidayOverride: CommemorativeEvent? = null,
     val intensity: EffectIntensity = EffectIntensity.SUBTLE,
-    val performanceProfile: PerformanceProfile = PerformanceProfile.AUTO
+    val performanceProfile: PerformanceProfile = PerformanceProfile.AUTO,
+    val reduceAnimations: Boolean = false
 )
 
 /**
  * Saída única e determinística do Motor Ambiental Centralizado.
- * Todos os componentes de interface (AtmosphericOverlay, TopNav, Logo MAXX, MaxxPoster)
- * consomem apenas este plano, evitando lógicas concorrentes ou condicionais espalhadas.
  */
 data class AmbientVisualPlan(
     val effectsActive: Boolean = false,
@@ -107,15 +164,14 @@ data class AmbientVisualPlan(
     val effectiveMultiplier: Float = 0f,
     val maxParticles: Int = 0,
     val isEcoMode: Boolean = true,
+    val reduceAnimations: Boolean = false,
     val isManualSimulation: Boolean = false,
+    val simulationLabel: String? = null,
     val accentTint: Color = Color(0xFFFF7A00)
 )
 
 object AmbientCalendarEngine {
 
-    /**
-     * Calcula a estação do ano com base na latitude (Hemisfério Sul vs Norte) e data real.
-     */
     fun resolveSeason(month1to12: Int, dayOfMonth: Int, latitude: Double): Season {
         val md = month1to12 * 100 + dayOfMonth
         val southernHemisphere = latitude <= 0.0
@@ -137,10 +193,6 @@ object AmbientCalendarEngine {
         }
     }
 
-    /**
-     * Algoritmo Gregoriano (Meeus/Jones/Butcher) para o Domingo de Páscoa.
-     * Retorna Pair(month1to12, dayOfMonth).
-     */
     fun calculateEasterDate(year: Int): Pair<Int, Int> {
         val a = year % 19
         val b = year / 100
@@ -159,29 +211,22 @@ object AmbientCalendarEngine {
         return month to day
     }
 
-    /**
-     * Resolve datas comemorativas (fixas e móveis) de forma determinística para qualquer data e país.
-     */
     fun resolveCommemorativeEvent(
         year: Int,
         month1to12: Int,
         dayOfMonth: Int,
         countryCode: String = "BR"
     ): CommemorativeEvent {
-        // Ano-Novo: 27 dez a 03 jan
         if ((month1to12 == 12 && dayOfMonth >= 27) || (month1to12 == 1 && dayOfMonth <= 3)) {
             return CommemorativeEvent.NEW_YEAR
         }
-        // Natal: 10 dez a 26 dez
         if (month1to12 == 12 && dayOfMonth in 10..26) {
             return CommemorativeEvent.CHRISTMAS
         }
-        // Festa Junina (Brasil): 12 jun a 29 jun
         if (countryCode.equals("BR", ignoreCase = true) && month1to12 == 6 && dayOfMonth in 12..29) {
             return CommemorativeEvent.FESTA_JUNINA
         }
 
-        // Datas móveis calculadas a partir da Páscoa
         val (easterMonth, easterDay) = calculateEasterDate(year)
         val currentCal = Calendar.getInstance().apply {
             clear()
@@ -193,15 +238,31 @@ object AmbientCalendarEngine {
         }
         val diffDays = ((currentCal.timeInMillis - easterCal.timeInMillis) / (24L * 60L * 60L * 1000L)).toInt()
 
-        // Páscoa: Sexta-feira Santa (-2) até Domingo de Páscoa (0) + 2 dias prévios (-4..0)
-        if (diffDays in -4..0) {
-            return CommemorativeEvent.EASTER
-        }
-        // Carnaval: Terça de Carnaval = Páscoa - 47 dias (janela -51..-46)
-        if (diffDays in -51..-46) {
-            return CommemorativeEvent.CARNIVAL
-        }
-
+        if (diffDays in -4..0) return CommemorativeEvent.EASTER
+        if (diffDays in -51..-46) return CommemorativeEvent.CARNIVAL
         return CommemorativeEvent.NONE
+    }
+
+    /**
+     * Mapeia código WMO padrão internacional (Open-Meteo) respeitando dia/noite e temperatura.
+     */
+    fun mapWmoCode(wmoCode: Int, isDay: Boolean, windKmh: Int = 0, tempC: Int = 22): AtmosphericCondition {
+        return when (wmoCode) {
+            0 -> if (isDay) AtmosphericCondition.SUNNY else AtmosphericCondition.NIGHT
+            1, 2 -> if (isDay) AtmosphericCondition.PARTLY_CLOUDY_DAY else AtmosphericCondition.NIGHT_CLOUDY
+            3 -> when {
+                tempC <= 4 -> AtmosphericCondition.FROST
+                windKmh >= 35 -> AtmosphericCondition.WIND
+                isDay -> AtmosphericCondition.CLOUDY
+                else -> AtmosphericCondition.NIGHT_CLOUDY
+            }
+            45, 48 -> AtmosphericCondition.FOG
+            51, 53, 55, 56, 57, 61, 80 -> if (isDay) AtmosphericCondition.LIGHT_RAIN else AtmosphericCondition.NIGHT_RAIN
+            63, 66, 81 -> if (isDay) AtmosphericCondition.RAIN else AtmosphericCondition.NIGHT_RAIN
+            65, 67, 82 -> AtmosphericCondition.HEAVY_RAIN
+            71, 73, 75, 77, 85, 86 -> AtmosphericCondition.SNOW
+            95, 96, 99 -> AtmosphericCondition.STORM
+            else -> if (isDay) AtmosphericCondition.PARTLY_CLOUDY_DAY else AtmosphericCondition.NIGHT_CLOUDY
+        }
     }
 }

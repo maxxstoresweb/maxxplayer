@@ -9,6 +9,7 @@ import com.mplayer.pro.network.repository.WeatherRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,10 +35,19 @@ data class WeatherUiState(
     val maxTempC: Int? = null,
     val humidity: Int? = null,
     val windSpeedKmh: Int? = null,
+    val windGustKmh: Int? = null,
+    val precipProb: Int? = null,
+    val uvIndex: Double? = null,
+    val sunrise: String? = null,
+    val sunset: String? = null,
     val isDaylight: Boolean = true,
     val snowFraction: Double = 0.0,
-    val realCondition: AtmosphericCondition = AtmosphericCondition.CLOUDY,
+    val realCondition: AtmosphericCondition = AtmosphericCondition.PARTLY_CLOUDY_DAY,
     val hourlyForecast: List<HourlyForecastItem> = emptyList(),
+    val dailyForecast: List<DailyForecastItem> = emptyList(),
+    val weeklyTrend30d: List<WeeklyTrendItem> = emptyList(),
+    val trend30dUnavailableReason: String? = null,
+    val providerLabel: String = "Open-Meteo + Meteoblue",
     val isLoading: Boolean = false,
     val lastUpdatedLabel: String = "--:--",
     val errorMessage: String? = null,
@@ -54,17 +64,16 @@ data class WeatherUiState(
 }
 
 /**
- * Motor Ambiental Centralizado + Gerenciador de Clima Real com Cache Persistido.
- * - Lê dados REAIS da Meteoblue API (escalares em `data_current` + séries horárias em `data_1h`).
- * - Salva cache real em SharedPreferences e sinaliza claramente quando offline (`isOfflineCache = true`).
- * - Nunca inventa previsão ou temperatura falsa quando offline sem cache.
- * - Compõe de forma única: Interruptor Principal + Clima Real/Manual + 4 Estações + Datas Comemorativas + Hardware.
+ * Motor Ambiental Centralizado + Gerenciador Meteorológico Estendido V2.
+ * - Previsão real: Atual + 72h horárias + 15 dias diários + UV + Rajadas + Nascer/Pôr do Sol (Open-Meteo + fallback Meteoblue).
+ * - Tendência real de 30 dias via modelo sazonal ECMWF SEAS5 (Open-Meteo Seasonal API), sempre identificada como TENDÊNCIA.
+ * - Cache offline persistido em JSON; nunca fabrica dados meteorológicos.
  */
 object WeatherManager {
     private const val PREFS_NAME = "maxx_weather_prefs_v2"
     private const val KEY_CITY_JSON = "selected_city_json"
     private const val KEY_RECENT_CITIES_JSON = "recent_cities_json"
-    private const val KEY_CACHE_PREFIX = "weather_cache_"
+    private const val KEY_CACHE_PREFIX = "weather_cache_v2_"
     private const val KEY_MASTER_ENABLED = "ambient_master_enabled"
     private const val KEY_WEATHER_MODE = "ambient_weather_mode"
     private const val KEY_MANUAL_CONDITION = "ambient_manual_condition"
@@ -74,7 +83,8 @@ object WeatherManager {
     private const val KEY_MANUAL_HOLIDAY = "ambient_manual_holiday"
     private const val KEY_INTENSITY = "ambient_intensity"
     private const val KEY_PERF_PROFILE = "ambient_perf_profile"
-    private const val MIN_REFRESH_INTERVAL_MS = 10L * 60L * 1000L // 10 min
+    private const val KEY_REDUCE_ANIM = "ambient_reduce_animations"
+    private const val MIN_REFRESH_INTERVAL_MS = 10L * 60L * 1000L
 
     val DEFAULT_CITIES = listOf(
         CityPreset("Joinville", "SC", "Brasil", "BR", -26.3044, -48.8487),
@@ -101,7 +111,6 @@ object WeatherManager {
     private var lastFetchTimeMs: Long = 0L
     private var lastFetchCityKey: String = ""
 
-    // Opcional: data fixa para testes determinísticos sem alterar o relógio do dispositivo
     @Volatile
     private var deterministicDateOverride: Triple<Int, Int, Int>? = null
 
@@ -143,7 +152,7 @@ object WeatherManager {
         }
     }
 
-    // ── AÇÕES DE CIDADE E BUSCA ──────────────────────────────────────────────
+    // ── CIDADES ──────────────────────────────────────────────────────────────
 
     fun selectCity(city: CityPreset) {
         saveCity(city)
@@ -160,7 +169,15 @@ object WeatherManager {
             maxTempC = null,
             humidity = null,
             windSpeedKmh = null,
+            windGustKmh = null,
+            precipProb = null,
+            uvIndex = null,
+            sunrise = null,
+            sunset = null,
             hourlyForecast = emptyList(),
+            dailyForecast = emptyList(),
+            weeklyTrend30d = emptyList(),
+            trend30dUnavailableReason = null,
             errorMessage = null
         )
         val withCache = applyCachedWeatherIfAvailable(cleared, city)
@@ -169,11 +186,10 @@ object WeatherManager {
     }
 
     suspend fun searchCities(query: String): Result<List<CityPreset>> {
-        val repo = resolveRepository()
-        return repo.searchCities(query)
+        return resolveRepository().searchCities(query)
     }
 
-    // ── CONTROLES DAS CONFIGURAÇÕES (FASE 2) ─────────────────────────────────
+    // ── CONFIGURAÇÕES & TESTADOR VISUAL DEV (FASES 8 e 9) ────────────────────
 
     fun setMasterEffectsEnabled(enabled: Boolean) {
         updateSettings { it.copy(masterEnabled = enabled) }
@@ -217,7 +233,7 @@ object WeatherManager {
     }
 
     fun setIntensity(intensity: EffectIntensity) {
-        val safeIntensity = if (intensity == EffectIntensity.INTENSE && isLowRamDevice) {
+        val safeIntensity = if (intensity == EffectIntensity.INTENSE && isLowRamDevice && _uiState.value.settings.performanceProfile != PerformanceProfile.FULL) {
             EffectIntensity.NORMAL
         } else {
             intensity
@@ -229,17 +245,69 @@ object WeatherManager {
         updateSettings { it.copy(performanceProfile = profile) }
     }
 
+    fun setReduceAnimations(reduce: Boolean) {
+        updateSettings { it.copy(reduceAnimations = reduce) }
+    }
+
+    fun restoreDefaultSettings() {
+        deterministicDateOverride = null
+        val defaults = AmbientSettings()
+        saveSettings(defaults)
+        _uiState.value = recomputeAmbient(_uiState.value.copy(settings = defaults))
+    }
+
     /**
-     * Permite testes determinísticos de data (ex.: testar Natal, Carnaval, Páscoa, Festa Junina)
-     * sem modificar o relógio do dispositivo. Passe null para voltar à data real do sistema.
+     * Testador Visual DEV (Fase 8): ativa um preset limpo e determinístico de teste,
+     * sempre sinalizado como simulação visual (nunca como previsão real).
      */
-    fun setDeterministicDateForTest(year: Int?, month1to12: Int?, dayOfMonth: Int?) {
-        deterministicDateOverride = if (year != null && month1to12 != null && dayOfMonth != null) {
-            Triple(year, month1to12, dayOfMonth)
-        } else {
-            null
+    fun applyDevVisualTestPreset(presetKey: String) {
+        when (presetKey.uppercase()) {
+            "CLEAR" -> updateSettings {
+                it.copy(
+                    masterEnabled = true,
+                    weatherMode = WeatherEffectMode.AUTO,
+                    manualCondition = null,
+                    manualSeasonOverride = null,
+                    manualHolidayOverride = null
+                )
+            }
+            "RAIN" -> updateSettings {
+                it.copy(masterEnabled = true, weatherMode = WeatherEffectMode.MANUAL, manualCondition = AtmosphericCondition.RAIN, manualSeasonOverride = null, manualHolidayOverride = null, intensity = EffectIntensity.NORMAL)
+            }
+            "STORM" -> updateSettings {
+                it.copy(masterEnabled = true, weatherMode = WeatherEffectMode.MANUAL, manualCondition = AtmosphericCondition.STORM, manualSeasonOverride = null, manualHolidayOverride = null, intensity = EffectIntensity.NORMAL)
+            }
+            "SUNNY" -> updateSettings {
+                it.copy(masterEnabled = true, weatherMode = WeatherEffectMode.MANUAL, manualCondition = AtmosphericCondition.SUNNY, manualSeasonOverride = Season.SUMMER, manualHolidayOverride = null, intensity = EffectIntensity.NORMAL)
+            }
+            "FROST" -> updateSettings {
+                it.copy(masterEnabled = true, weatherMode = WeatherEffectMode.MANUAL, manualCondition = AtmosphericCondition.FROST, manualSeasonOverride = Season.WINTER, manualHolidayOverride = null, intensity = EffectIntensity.NORMAL)
+            }
+            "SNOW" -> updateSettings {
+                it.copy(masterEnabled = true, weatherMode = WeatherEffectMode.MANUAL, manualCondition = AtmosphericCondition.SNOW, manualSeasonOverride = Season.WINTER, manualHolidayOverride = null, intensity = EffectIntensity.NORMAL)
+            }
+            "WIND", "AUTUMN" -> updateSettings {
+                it.copy(masterEnabled = true, weatherMode = WeatherEffectMode.MANUAL, manualCondition = AtmosphericCondition.WIND, manualSeasonOverride = Season.AUTUMN, manualHolidayOverride = null, intensity = EffectIntensity.NORMAL)
+            }
+            "SPRING" -> updateSettings {
+                it.copy(masterEnabled = true, weatherMode = WeatherEffectMode.MANUAL, manualCondition = AtmosphericCondition.SPRING, manualSeasonOverride = Season.SPRING, manualHolidayOverride = null, intensity = EffectIntensity.NORMAL)
+            }
+            "CHRISTMAS" -> updateSettings {
+                it.copy(masterEnabled = true, holidaysEnabled = true, manualHolidayOverride = CommemorativeEvent.CHRISTMAS, intensity = EffectIntensity.NORMAL)
+            }
+            "NEW_YEAR" -> updateSettings {
+                it.copy(masterEnabled = true, holidaysEnabled = true, manualHolidayOverride = CommemorativeEvent.NEW_YEAR, intensity = EffectIntensity.NORMAL)
+            }
+            "EASTER" -> updateSettings {
+                it.copy(masterEnabled = true, holidaysEnabled = true, manualHolidayOverride = CommemorativeEvent.EASTER, intensity = EffectIntensity.NORMAL)
+            }
+            "CARNIVAL" -> updateSettings {
+                it.copy(masterEnabled = true, holidaysEnabled = true, manualHolidayOverride = CommemorativeEvent.CARNIVAL, intensity = EffectIntensity.NORMAL)
+            }
+            "FESTA_JUNINA" -> updateSettings {
+                it.copy(masterEnabled = true, holidaysEnabled = true, manualHolidayOverride = CommemorativeEvent.FESTA_JUNINA, intensity = EffectIntensity.NORMAL)
+            }
         }
-        _uiState.value = recomputeAmbient(_uiState.value)
     }
 
     private fun updateSettings(transform: (AmbientSettings) -> AmbientSettings) {
@@ -248,7 +316,7 @@ object WeatherManager {
         _uiState.value = recomputeAmbient(_uiState.value.copy(settings = updated))
     }
 
-    // ── ATUALIZAÇÃO METEOROLÓGICA REAL (FASE 7) ──────────────────────────────
+    // ── ATUALIZAÇÃO METEOROLÓGICA REAL (72h + 15d + 30d Tendência) ───────────
 
     fun refresh(force: Boolean = false) {
         val currentCity = _uiState.value.city
@@ -256,6 +324,7 @@ object WeatherManager {
         if (!force &&
             _uiState.value.hasRealData &&
             !_uiState.value.isOfflineCache &&
+            _uiState.value.dailyForecast.isNotEmpty() &&
             lastFetchCityKey == currentCity.cacheKey &&
             (now - lastFetchTimeMs) < MIN_REFRESH_INTERVAL_MS
         ) {
@@ -265,10 +334,59 @@ object WeatherManager {
         _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
         scope.launch {
             val repo = resolveRepository()
-            val result = repo.getWeatherData(currentCity.lat, currentCity.lon)
             val nowLabel = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
 
-            result.onSuccess { response ->
+            val forecastDeferred = async { repo.fetchExtendedForecast(currentCity.lat, currentCity.lon) }
+            val seasonalDeferred = async { repo.fetchSeasonal30DayTrend(currentCity.lat, currentCity.lon) }
+
+            val extResult = forecastDeferred.await()
+            val seasonalResult = seasonalDeferred.await()
+
+            val trend30d = seasonalResult.getOrNull().orEmpty()
+            val trendReason = if (trend30d.isEmpty()) {
+                "Tendência estendida de 30 dias (ECMWF SEAS5) temporariamente indisponível para esta região ou sem conexão."
+            } else {
+                null
+            }
+
+            if (extResult.isSuccess) {
+                val p = extResult.getOrThrow()
+                lastFetchTimeMs = System.currentTimeMillis()
+                lastFetchCityKey = currentCity.cacheKey
+
+                val nextState = _uiState.value.copy(
+                    hasRealData = true,
+                    isOfflineCache = false,
+                    temperatureC = p.temperatureC,
+                    feltTemperatureC = p.feltTemperatureC,
+                    minTempC = p.minTempC,
+                    maxTempC = p.maxTempC,
+                    humidity = p.humidity,
+                    windSpeedKmh = p.windSpeedKmh,
+                    windGustKmh = p.windGustKmh,
+                    precipProb = p.precipProb,
+                    uvIndex = p.uvIndex,
+                    sunrise = p.sunrise,
+                    sunset = p.sunset,
+                    isDaylight = p.isDaylight,
+                    realCondition = p.realCondition,
+                    hourlyForecast = p.hourlyForecast,
+                    dailyForecast = p.dailyForecast,
+                    weeklyTrend30d = trend30d,
+                    trend30dUnavailableReason = trendReason,
+                    providerLabel = p.providerLabel,
+                    isLoading = false,
+                    lastUpdatedLabel = nowLabel,
+                    errorMessage = null
+                )
+                persistWeatherCache(currentCity, nextState)
+                _uiState.value = recomputeAmbient(nextState)
+                return@launch
+            }
+
+            // Fallback secundário: Meteoblue API (dados reais)
+            val mbResult = repo.getWeatherData(currentCity.lat, currentCity.lon)
+            mbResult.onSuccess { response ->
                 val cur = response.current
                 val f1h = response.forecast1h
                 val times = f1h?.time.orEmpty()
@@ -279,17 +397,14 @@ object WeatherManager {
                 val codes = f1h?.pictocode.orEmpty()
                 val daylights = f1h?.isdaylight.orEmpty()
                 val snows = f1h?.snowfraction.orEmpty()
+                val probs = f1h?.precipitationProbability.orEmpty()
 
-                // Localiza o índice da hora atual em data_1h
                 val currentHourPrefix = cur?.time?.take(13)
                     ?: SimpleDateFormat("yyyy-MM-dd HH", Locale.getDefault()).format(Date())
-                val startIdx = times.indexOfFirst { it.startsWith(currentHourPrefix) }
-                    .let { if (it >= 0) it else 0 }
-
-                val realTemp = cur?.temperature?.roundToInt()
-                    ?: temps.getOrNull(startIdx)?.roundToInt()
+                val startIdx = times.indexOfFirst { it.startsWith(currentHourPrefix) }.let { if (it >= 0) it else 0 }
+                val realTemp = cur?.temperature?.roundToInt() ?: temps.getOrNull(startIdx)?.roundToInt()
                 if (realTemp == null) {
-                    applyOfflineOrUnavailable("Dados meteorológicos indisponíveis", nowLabel)
+                    applyOfflineOrUnavailable("Dados indisponíveis", nowLabel)
                     return@onSuccess
                 }
 
@@ -300,52 +415,52 @@ object WeatherManager {
                 val pictocode = cur?.pictocode ?: codes.getOrNull(startIdx) ?: 1
                 val isDay = (cur?.isdaylight ?: daylights.getOrNull(startIdx) ?: 1) == 1
                 val snowFrac = snows.getOrNull(startIdx) ?: 0.0
+                val prob = probs.getOrNull(startIdx)
 
-                // Monta próximos 12 horários reais a partir da hora atual
                 val hourlyList = mutableListOf<HourlyForecastItem>()
-                val endIdx = minOf(times.size, temps.size, startIdx + 12)
+                val endIdx = minOf(times.size, temps.size, startIdx + 48)
                 for (i in startIdx until endIdx) {
                     val raw = times[i]
                     val hhmm = if (raw.length >= 16) raw.substring(11, 16) else raw.takeLast(5)
-                    val hhShort = "${hhmm.take(2)}h"
                     val t = temps[i].roundToInt()
                     val code = codes.getOrNull(i) ?: pictocode
                     val hDay = (daylights.getOrNull(i) ?: if ((hhmm.take(2).toIntOrNull() ?: 12) in 6..18) 1 else 0) == 1
-                    val hWind = (windsMs.getOrNull(i) ?: 0.0) * 3.6
+                    val hWind = ((windsMs.getOrNull(i) ?: 0.0) * 3.6).roundToInt()
                     val hSnow = snows.getOrNull(i) ?: 0.0
                     hourlyList.add(
                         HourlyForecastItem(
                             timeLabel = hhmm,
-                            shortHourLabel = hhShort,
+                            shortHourLabel = "${hhmm.take(2)}h",
                             temperatureC = t,
+                            feltTemperatureC = felts.getOrNull(i)?.roundToInt(),
+                            humidity = humidities.getOrNull(i),
+                            windSpeedKmh = hWind,
+                            precipProb = probs.getOrNull(i),
+                            isDaylight = hDay,
                             pictocode = code,
-                            condition = mapPictocode(code, hDay, hWind.roundToInt(), t, hSnow)
+                            condition = mapMeteobluePictocode(code, hDay, hWind, t, hSnow)
                         )
                     )
                 }
 
-                // Min/Max reais das próximas 24h
                 val dayWindow = temps.drop(startIdx).take(24).map { it.roundToInt() }
-                val minT = dayWindow.minOrNull() ?: realTemp
-                val maxT = dayWindow.maxOrNull() ?: realTemp
-                val mappedCondition = mapPictocode(pictocode, isDay, windKmh ?: 0, realTemp, snowFrac)
-
-                lastFetchTimeMs = System.currentTimeMillis()
-                lastFetchCityKey = currentCity.cacheKey
-
                 val nextState = _uiState.value.copy(
                     hasRealData = true,
                     isOfflineCache = false,
                     temperatureC = realTemp,
                     feltTemperatureC = feltTemp,
-                    minTempC = minOf(minT, realTemp),
-                    maxTempC = maxOf(maxT, realTemp),
+                    minTempC = minOf(dayWindow.minOrNull() ?: realTemp, realTemp),
+                    maxTempC = maxOf(dayWindow.maxOrNull() ?: realTemp, realTemp),
                     humidity = humidity,
                     windSpeedKmh = windKmh,
+                    precipProb = prob,
                     isDaylight = isDay,
                     snowFraction = snowFrac,
-                    realCondition = mappedCondition,
+                    realCondition = mapMeteobluePictocode(pictocode, isDay, windKmh ?: 0, realTemp, snowFrac),
                     hourlyForecast = hourlyList,
+                    weeklyTrend30d = trend30d,
+                    trend30dUnavailableReason = trendReason,
+                    providerLabel = "Meteoblue",
                     isLoading = false,
                     lastUpdatedLabel = nowLabel,
                     errorMessage = null
@@ -360,11 +475,7 @@ object WeatherManager {
 
     private fun applyOfflineOrUnavailable(reason: String, nowLabel: String) {
         val current = _uiState.value
-        val withCache = if (!current.hasRealData) {
-            applyCachedWeatherIfAvailable(current, current.city)
-        } else {
-            current
-        }
+        val withCache = if (!current.hasRealData) applyCachedWeatherIfAvailable(current, current.city) else current
         val next = if (withCache.hasRealData) {
             withCache.copy(
                 isOfflineCache = true,
@@ -378,6 +489,8 @@ object WeatherManager {
                 temperatureC = null,
                 feltTemperatureC = null,
                 hourlyForecast = emptyList(),
+                dailyForecast = emptyList(),
+                weeklyTrend30d = emptyList(),
                 isLoading = false,
                 lastUpdatedLabel = nowLabel,
                 errorMessage = "Previsão indisponível ($reason)"
@@ -386,7 +499,7 @@ object WeatherManager {
         _uiState.value = recomputeAmbient(next)
     }
 
-    // ── MOTOR DE COMPOSIÇÃO AMBIENTAL (FASES 4, 5, 6) ────────────────────────
+    // ── MOTOR AMBIENTAL CENTRALIZADO ─────────────────────────────────────────
 
     private fun recomputeAmbient(state: WeatherUiState): WeatherUiState {
         val (year, month, day) = deterministicDateOverride ?: run {
@@ -394,9 +507,7 @@ object WeatherManager {
             Triple(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
         }
         val detectedSeason = AmbientCalendarEngine.resolveSeason(month, day, state.city.lat)
-        val detectedHoliday = AmbientCalendarEngine.resolveCommemorativeEvent(
-            year, month, day, state.city.countryCode
-        )
+        val detectedHoliday = AmbientCalendarEngine.resolveCommemorativeEvent(year, month, day, state.city.countryCode)
 
         val settings = state.settings
         val isEco = when (settings.performanceProfile) {
@@ -410,7 +521,6 @@ object WeatherManager {
             settings.intensity
         }
 
-        // Regra 1: Interruptor principal desligado ou intensidade desligada -> ZERO efeitos decorativos
         if (!settings.masterEnabled || effectiveIntensity == EffectIntensity.OFF) {
             return state.copy(
                 detectedSeason = detectedSeason,
@@ -418,24 +528,15 @@ object WeatherManager {
                 ambientPlan = AmbientVisualPlan(
                     effectsActive = false,
                     isEcoMode = isEco,
+                    reduceAnimations = settings.reduceAnimations,
                     accentTint = Color(0xFFFF7A00)
                 )
             )
         }
 
-        val activeSeason = if (settings.seasonsEnabled) {
-            settings.manualSeasonOverride ?: detectedSeason
-        } else {
-            null
-        }
+        val activeSeason = if (settings.seasonsEnabled) settings.manualSeasonOverride ?: detectedSeason else null
+        val activeHoliday = if (settings.holidaysEnabled) settings.manualHolidayOverride ?: detectedHoliday else CommemorativeEvent.NONE
 
-        val activeHoliday = if (settings.holidaysEnabled) {
-            settings.manualHolidayOverride ?: detectedHoliday
-        } else {
-            CommemorativeEvent.NONE
-        }
-
-        // Regra 2: Clima real tem prioridade sobre estação; modo manual é marcado como simulação
         val isManualWeather = settings.weatherMode == WeatherEffectMode.MANUAL && settings.manualCondition != null
         val chosenWeather: AtmosphericCondition? = when (settings.weatherMode) {
             WeatherEffectMode.OFF -> null
@@ -443,18 +544,18 @@ object WeatherManager {
             WeatherEffectMode.AUTO -> if (state.hasRealData) state.realCondition else null
         }
 
-        // Regra 3: Composição entre clima + estação (Inverno NÃO força neve automática!)
         val overlayCondition: AtmosphericCondition? = when {
             chosenWeather == AtmosphericCondition.STORM -> AtmosphericCondition.STORM
-            chosenWeather == AtmosphericCondition.RAIN -> AtmosphericCondition.RAIN
+            chosenWeather == AtmosphericCondition.HEAVY_RAIN -> AtmosphericCondition.HEAVY_RAIN
+            chosenWeather == AtmosphericCondition.RAIN || chosenWeather == AtmosphericCondition.NIGHT_RAIN -> AtmosphericCondition.RAIN
+            chosenWeather == AtmosphericCondition.LIGHT_RAIN -> AtmosphericCondition.LIGHT_RAIN
             chosenWeather == AtmosphericCondition.SNOW -> AtmosphericCondition.SNOW
             chosenWeather == AtmosphericCondition.FROST -> AtmosphericCondition.FROST
+            chosenWeather == AtmosphericCondition.FOG -> AtmosphericCondition.FOG
             chosenWeather == AtmosphericCondition.WIND -> AtmosphericCondition.WIND
             chosenWeather == AtmosphericCondition.SPRING -> AtmosphericCondition.SPRING
-            chosenWeather == AtmosphericCondition.NIGHT -> AtmosphericCondition.NIGHT
-            chosenWeather == AtmosphericCondition.SUNNY -> {
-                // Se está ensolarado mas estamos no Outono/Primavera com estações ativas,
-                // mantém sol ou brisa leve da estação sem contradizer o clima real
+            chosenWeather == AtmosphericCondition.NIGHT || chosenWeather == AtmosphericCondition.NIGHT_CLOUDY -> AtmosphericCondition.NIGHT
+            chosenWeather == AtmosphericCondition.SUNNY || chosenWeather == AtmosphericCondition.PARTLY_CLOUDY_DAY -> {
                 when (activeSeason) {
                     Season.AUTUMN -> AtmosphericCondition.WIND
                     Season.SPRING -> AtmosphericCondition.SPRING
@@ -469,20 +570,17 @@ object WeatherManager {
                     else -> AtmosphericCondition.CLOUDY
                 }
             }
-            else -> {
-                // Clima desligado ou sem dados ainda: usa estação se habilitada
-                when (activeSeason) {
-                    Season.SUMMER -> AtmosphericCondition.SUNNY
-                    Season.AUTUMN -> AtmosphericCondition.WIND
-                    Season.WINTER -> AtmosphericCondition.FROST // Geada fria, SEM neve artificial!
-                    Season.SPRING -> AtmosphericCondition.SPRING
-                    null -> null
-                }
+            else -> when (activeSeason) {
+                Season.SUMMER -> AtmosphericCondition.SUNNY
+                Season.AUTUMN -> AtmosphericCondition.WIND
+                Season.WINTER -> AtmosphericCondition.FROST
+                Season.SPRING -> AtmosphericCondition.SPRING
+                null -> null
             }
         }
 
         val isStorm = overlayCondition == AtmosphericCondition.STORM
-        val isRain = overlayCondition == AtmosphericCondition.RAIN || isStorm
+        val isRain = overlayCondition?.isRainy == true
         val isColdReal = (state.temperatureC != null && state.temperatureC <= 13)
         val frostBorder = overlayCondition == AtmosphericCondition.SNOW ||
             overlayCondition == AtmosphericCondition.FROST ||
@@ -496,29 +594,36 @@ object WeatherManager {
         val hasAnyVisualEffect = overlayCondition != null || activeHoliday != CommemorativeEvent.NONE || frostBorder
 
         val baseMaxParticles = when (overlayCondition) {
-            AtmosphericCondition.STORM -> if (isEco) 30 else 60
-            AtmosphericCondition.RAIN -> if (isEco) 24 else 48
-            AtmosphericCondition.SNOW -> if (isEco) 22 else 44
-            AtmosphericCondition.WIND -> if (isEco) 14 else 28
-            AtmosphericCondition.SPRING -> if (isEco) 14 else 28
-            AtmosphericCondition.SUNNY -> if (isEco) 12 else 22
-            AtmosphericCondition.FROST -> if (isEco) 12 else 22
-            AtmosphericCondition.NIGHT -> if (isEco) 18 else 36
-            AtmosphericCondition.CLOUDY -> if (isEco) 8 else 16
-            null -> if (activeHoliday != CommemorativeEvent.NONE) (if (isEco) 14 else 28) else 0
+            AtmosphericCondition.STORM, AtmosphericCondition.HEAVY_RAIN -> if (isEco) 34 else 66
+            AtmosphericCondition.RAIN, AtmosphericCondition.NIGHT_RAIN -> if (isEco) 28 else 52
+            AtmosphericCondition.LIGHT_RAIN -> if (isEco) 20 else 38
+            AtmosphericCondition.SNOW -> if (isEco) 26 else 48
+            AtmosphericCondition.FROST -> if (isEco) 18 else 32
+            AtmosphericCondition.WIND -> if (isEco) 18 else 32
+            AtmosphericCondition.SPRING -> if (isEco) 18 else 32
+            AtmosphericCondition.SUNNY, AtmosphericCondition.PARTLY_CLOUDY_DAY -> if (isEco) 14 else 26
+            AtmosphericCondition.NIGHT, AtmosphericCondition.NIGHT_CLOUDY -> if (isEco) 20 else 38
+            AtmosphericCondition.CLOUDY, AtmosphericCondition.FOG -> if (isEco) 10 else 18
+            null -> if (activeHoliday != CommemorativeEvent.NONE) (if (isEco) 16 else 30) else 0
         }
-        val maxParticles = (baseMaxParticles * effectiveIntensity.multiplier).toInt()
-            .let { if (hasAnyVisualEffect) it.coerceAtLeast(6) else 0 }
+        val animScale = if (settings.reduceAnimations) 0.45f else 1.0f
+        val maxParticles = (baseMaxParticles * effectiveIntensity.multiplier * animScale).toInt()
+            .let { if (hasAnyVisualEffect) it.coerceAtLeast(8) else 0 }
 
         val tint = when {
-            overlayCondition == AtmosphericCondition.RAIN -> Color(0xFF4FC3F7)
-            overlayCondition == AtmosphericCondition.STORM -> Color(0xFF90CAF9)
-            overlayCondition == AtmosphericCondition.SNOW || frostBorder -> Color(0xFFB3E5FC)
+            isRain -> Color(0xFF4FC3F7)
+            overlayCondition == AtmosphericCondition.SNOW || frostBorder -> Color(0xFF9BE7FF)
             overlayCondition == AtmosphericCondition.WIND || autumnLeaves -> Color(0xFFFFB74D)
             overlayCondition == AtmosphericCondition.SPRING || springPetals -> Color(0xFFF48FB1)
             overlayCondition == AtmosphericCondition.NIGHT -> Color(0xFFB39DDB)
             overlayCondition == AtmosphericCondition.SUNNY || warmGlow -> Color(0xFFFFCA28)
             else -> Color(0xFFFF7A00)
+        }
+
+        val simParts = buildList {
+            if (isManualWeather) add(settings.manualCondition!!.label)
+            settings.manualSeasonOverride?.let { add(it.label) }
+            settings.manualHolidayOverride?.let { add(it.label) }
         }
 
         return state.copy(
@@ -538,13 +643,15 @@ object WeatherManager {
                 effectiveMultiplier = effectiveIntensity.multiplier,
                 maxParticles = maxParticles,
                 isEcoMode = isEco,
-                isManualSimulation = isManualWeather || settings.manualSeasonOverride != null || settings.manualHolidayOverride != null,
+                reduceAnimations = settings.reduceAnimations,
+                isManualSimulation = simParts.isNotEmpty(),
+                simulationLabel = simParts.takeIf { it.isNotEmpty() }?.joinToString(" • "),
                 accentTint = tint
             )
         )
     }
 
-    fun mapPictocode(
+    fun mapMeteobluePictocode(
         pictocode: Int,
         isDaylight: Boolean,
         windKmh: Int = 10,
@@ -554,22 +661,18 @@ object WeatherManager {
         if (snowFraction >= 0.35) return AtmosphericCondition.SNOW
         return when (pictocode) {
             1, 2 -> if (isDaylight) AtmosphericCondition.SUNNY else AtmosphericCondition.NIGHT
-            3, 4 -> if (windKmh >= 30) AtmosphericCondition.WIND else if (isDaylight) AtmosphericCondition.SUNNY else AtmosphericCondition.NIGHT
-            5, 6, 7, 8, 9, 10, 11, 12, 13, 14 -> {
-                when {
-                    tempC <= 8 -> AtmosphericCondition.FROST
-                    windKmh >= 30 -> AtmosphericCondition.WIND
-                    else -> AtmosphericCondition.CLOUDY
-                }
-            }
-            15, 16, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33 -> AtmosphericCondition.RAIN
+            3, 4, 5, 6 -> if (isDaylight) AtmosphericCondition.PARTLY_CLOUDY_DAY else AtmosphericCondition.NIGHT_CLOUDY
+            7, 8, 9 -> if (isDaylight) AtmosphericCondition.CLOUDY else AtmosphericCondition.NIGHT_CLOUDY
+            10, 11, 12, 13, 14 -> AtmosphericCondition.FOG
+            15, 16, 26, 27, 31, 32 -> if (isDaylight) AtmosphericCondition.LIGHT_RAIN else AtmosphericCondition.NIGHT_RAIN
+            17, 18, 28, 29, 30, 33 -> if (isDaylight) AtmosphericCondition.RAIN else AtmosphericCondition.NIGHT_RAIN
             19, 20, 21, 22 -> if (tempC <= 4 || snowFraction > 0.1) AtmosphericCondition.SNOW else AtmosphericCondition.RAIN
             23, 24, 25 -> AtmosphericCondition.STORM
-            else -> if (isDaylight) AtmosphericCondition.CLOUDY else AtmosphericCondition.NIGHT
+            else -> if (windKmh >= 32) AtmosphericCondition.WIND else if (isDaylight) AtmosphericCondition.PARTLY_CLOUDY_DAY else AtmosphericCondition.NIGHT_CLOUDY
         }
     }
 
-    // ── PERSISTÊNCIA DE CONFIGURAÇÕES E CACHE REAL ───────────────────────────
+    // ── PERSISTÊNCIA ─────────────────────────────────────────────────────────
 
     private fun resolveRepository(): WeatherRepository =
         runCatching { MaxxApplication.instance.di.direct.instance<WeatherRepository>() }.getOrNull()
@@ -586,6 +689,7 @@ object WeatherManager {
             if (s.manualHolidayOverride == null) remove(KEY_MANUAL_HOLIDAY) else putString(KEY_MANUAL_HOLIDAY, s.manualHolidayOverride.name)
             putString(KEY_INTENSITY, s.intensity.name)
             putString(KEY_PERF_PROFILE, s.performanceProfile.name)
+            putBoolean(KEY_REDUCE_ANIM, s.reduceAnimations)
         }?.apply()
     }
 
@@ -606,20 +710,17 @@ object WeatherManager {
                 ?.let { runCatching { CommemorativeEvent.valueOf(it) }.getOrNull() },
             intensity = p.getString(KEY_INTENSITY, null)
                 ?.let { runCatching { EffectIntensity.valueOf(it) }.getOrNull() }
-                ?: EffectIntensity.SUBTLE, // Suave é o padrão inicial (Fase 2.2)
+                ?: EffectIntensity.SUBTLE,
             performanceProfile = p.getString(KEY_PERF_PROFILE, null)
                 ?.let { runCatching { PerformanceProfile.valueOf(it) }.getOrNull() }
-                ?: PerformanceProfile.AUTO
+                ?: PerformanceProfile.AUTO,
+            reduceAnimations = p.getBoolean(KEY_REDUCE_ANIM, false)
         )
     }
 
     private fun cityToJson(c: CityPreset): JSONObject = JSONObject().apply {
-        put("name", c.name)
-        put("state", c.state)
-        put("country", c.country)
-        put("countryCode", c.countryCode)
-        put("lat", c.lat)
-        put("lon", c.lon)
+        put("name", c.name); put("state", c.state); put("country", c.country)
+        put("countryCode", c.countryCode); put("lat", c.lat); put("lon", c.lon)
     }
 
     private fun jsonToCity(o: JSONObject): CityPreset? {
@@ -667,21 +768,52 @@ object WeatherManager {
             state.maxTempC?.let { put("max", it) }
             state.humidity?.let { put("humidity", it) }
             state.windSpeedKmh?.let { put("wind", it) }
+            state.windGustKmh?.let { put("gust", it) }
+            state.precipProb?.let { put("prob", it) }
+            state.uvIndex?.let { put("uv", it) }
+            state.sunrise?.let { put("sunrise", it) }
+            state.sunset?.let { put("sunset", it) }
             put("isDay", state.isDaylight)
-            put("snow", state.snowFraction)
             put("cond", state.realCondition.name)
             put("updated", state.lastUpdatedLabel)
-            val arr = JSONArray()
-            state.hourlyForecast.forEach { h ->
-                arr.put(JSONObject().apply {
-                    put("time", h.timeLabel)
-                    put("short", h.shortHourLabel)
-                    put("temp", h.temperatureC)
-                    put("code", h.pictocode)
-                    put("cond", h.condition.name)
+
+            val hArr = JSONArray()
+            state.hourlyForecast.take(48).forEach { h ->
+                hArr.put(JSONObject().apply {
+                    put("time", h.timeLabel); put("short", h.shortHourLabel); put("day", h.dayLabel)
+                    put("temp", h.temperatureC); h.feltTemperatureC?.let { put("felt", it) }
+                    h.humidity?.let { put("hum", it) }; h.windSpeedKmh?.let { put("wind", it) }
+                    h.windGustKmh?.let { put("gust", it) }; h.precipProb?.let { put("prob", it) }
+                    h.precipMm?.let { put("mm", it) }; h.uvIndex?.let { put("uv", it) }
+                    put("isDay", h.isDaylight); put("cond", h.condition.name)
                 })
             }
-            put("hourly", arr)
+            put("hourly", hArr)
+
+            val dArr = JSONArray()
+            state.dailyForecast.forEach { d ->
+                dArr.put(JSONObject().apply {
+                    put("iso", d.dateIso); put("name", d.dayName); put("short", d.shortDate)
+                    put("min", d.minTempC); put("max", d.maxTempC)
+                    d.precipProb?.let { put("prob", it) }; d.precipMm?.let { put("mm", it) }
+                    d.uvMax?.let { put("uv", it) }; d.windMaxKmh?.let { put("wind", it) }
+                    d.windGustMaxKmh?.let { put("gust", it) }
+                    d.sunrise?.let { put("sr", it) }; d.sunset?.let { put("ss", it) }
+                    put("cond", d.condition.name)
+                })
+            }
+            put("daily", dArr)
+
+            val tArr = JSONArray()
+            state.weeklyTrend30d.forEach { t ->
+                tArr.put(JSONObject().apply {
+                    put("w", t.weekLabel); put("r", t.dateRange)
+                    put("min", t.avgMinC); put("max", t.avgMaxC)
+                    put("rain", t.totalRainMm); put("days", t.rainyDaysCount)
+                    put("sum", t.trendSummary); put("cond", t.condition.name)
+                })
+            }
+            put("trend30d", tArr)
         }
         prefs?.edit()?.putString(KEY_CACHE_PREFIX + city.cacheKey, obj.toString())?.apply()
     }
@@ -690,37 +822,90 @@ object WeatherManager {
         val raw = prefs?.getString(KEY_CACHE_PREFIX + city.cacheKey, null) ?: return state
         return runCatching {
             val obj = JSONObject(raw)
-            val arr = obj.optJSONArray("hourly") ?: JSONArray()
             val hourly = mutableListOf<HourlyForecastItem>()
-            for (i in 0 until arr.length()) {
-                val h = arr.getJSONObject(i)
-                val cond = runCatching { AtmosphericCondition.valueOf(h.optString("cond")) }
-                    .getOrDefault(AtmosphericCondition.CLOUDY)
+            val hArr = obj.optJSONArray("hourly") ?: JSONArray()
+            for (i in 0 until hArr.length()) {
+                val h = hArr.getJSONObject(i)
                 hourly.add(
                     HourlyForecastItem(
                         timeLabel = h.optString("time"),
-                        shortHourLabel = h.optString("short", h.optString("time").take(2) + "h"),
+                        shortHourLabel = h.optString("short"),
+                        dayLabel = h.optString("day", "Hoje"),
                         temperatureC = h.optInt("temp"),
-                        pictocode = h.optInt("code", 1),
-                        condition = cond
+                        feltTemperatureC = if (h.has("felt")) h.optInt("felt") else null,
+                        humidity = if (h.has("hum")) h.optInt("hum") else null,
+                        windSpeedKmh = if (h.has("wind")) h.optInt("wind") else null,
+                        windGustKmh = if (h.has("gust")) h.optInt("gust") else null,
+                        precipProb = if (h.has("prob")) h.optInt("prob") else null,
+                        precipMm = if (h.has("mm")) h.optDouble("mm") else null,
+                        uvIndex = if (h.has("uv")) h.optDouble("uv") else null,
+                        isDaylight = h.optBoolean("isDay", true),
+                        condition = runCatching { AtmosphericCondition.valueOf(h.optString("cond")) }
+                            .getOrDefault(AtmosphericCondition.PARTLY_CLOUDY_DAY)
                     )
                 )
             }
-            val cond = runCatching { AtmosphericCondition.valueOf(obj.optString("cond")) }
-                .getOrDefault(AtmosphericCondition.CLOUDY)
+            val daily = mutableListOf<DailyForecastItem>()
+            val dArr = obj.optJSONArray("daily") ?: JSONArray()
+            for (i in 0 until dArr.length()) {
+                val d = dArr.getJSONObject(i)
+                daily.add(
+                    DailyForecastItem(
+                        dateIso = d.optString("iso"),
+                        dayName = d.optString("name"),
+                        shortDate = d.optString("short"),
+                        minTempC = d.optInt("min"),
+                        maxTempC = d.optInt("max"),
+                        precipProb = if (d.has("prob")) d.optInt("prob") else null,
+                        precipMm = if (d.has("mm")) d.optDouble("mm") else null,
+                        uvMax = if (d.has("uv")) d.optDouble("uv") else null,
+                        windMaxKmh = if (d.has("wind")) d.optInt("wind") else null,
+                        windGustMaxKmh = if (d.has("gust")) d.optInt("gust") else null,
+                        sunrise = if (d.has("sr")) d.optString("sr") else null,
+                        sunset = if (d.has("ss")) d.optString("ss") else null,
+                        condition = runCatching { AtmosphericCondition.valueOf(d.optString("cond")) }
+                            .getOrDefault(AtmosphericCondition.PARTLY_CLOUDY_DAY)
+                    )
+                )
+            }
+            val trends = mutableListOf<WeeklyTrendItem>()
+            val tArr = obj.optJSONArray("trend30d") ?: JSONArray()
+            for (i in 0 until tArr.length()) {
+                val t = tArr.getJSONObject(i)
+                trends.add(
+                    WeeklyTrendItem(
+                        weekLabel = t.optString("w"),
+                        dateRange = t.optString("r"),
+                        avgMinC = t.optInt("min"),
+                        avgMaxC = t.optInt("max"),
+                        totalRainMm = t.optInt("rain"),
+                        rainyDaysCount = t.optInt("days"),
+                        trendSummary = t.optString("sum"),
+                        condition = runCatching { AtmosphericCondition.valueOf(t.optString("cond")) }
+                            .getOrDefault(AtmosphericCondition.PARTLY_CLOUDY_DAY)
+                    )
+                )
+            }
             state.copy(
                 hasRealData = true,
                 isOfflineCache = true,
                 temperatureC = obj.getInt("temp"),
-                feltTemperatureC = if (obj.has("felt")) obj.getInt("felt") else null,
-                minTempC = if (obj.has("min")) obj.getInt("min") else null,
-                maxTempC = if (obj.has("max")) obj.getInt("max") else null,
-                humidity = if (obj.has("humidity")) obj.getInt("humidity") else null,
-                windSpeedKmh = if (obj.has("wind")) obj.getInt("wind") else null,
+                feltTemperatureC = if (obj.has("felt")) obj.optInt("felt") else null,
+                minTempC = if (obj.has("min")) obj.optInt("min") else null,
+                maxTempC = if (obj.has("max")) obj.optInt("max") else null,
+                humidity = if (obj.has("humidity")) obj.optInt("humidity") else null,
+                windSpeedKmh = if (obj.has("wind")) obj.optInt("wind") else null,
+                windGustKmh = if (obj.has("gust")) obj.optInt("gust") else null,
+                precipProb = if (obj.has("prob")) obj.optInt("prob") else null,
+                uvIndex = if (obj.has("uv")) obj.optDouble("uv") else null,
+                sunrise = if (obj.has("sunrise")) obj.optString("sunrise") else null,
+                sunset = if (obj.has("sunset")) obj.optString("sunset") else null,
                 isDaylight = obj.optBoolean("isDay", true),
-                snowFraction = obj.optDouble("snow", 0.0),
-                realCondition = cond,
+                realCondition = runCatching { AtmosphericCondition.valueOf(obj.optString("cond")) }
+                    .getOrDefault(AtmosphericCondition.PARTLY_CLOUDY_DAY),
                 hourlyForecast = hourly,
+                dailyForecast = daily,
+                weeklyTrend30d = trends,
                 lastUpdatedLabel = obj.optString("updated", "--:--")
             )
         }.getOrDefault(state)
