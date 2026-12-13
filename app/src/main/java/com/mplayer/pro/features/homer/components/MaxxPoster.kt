@@ -33,6 +33,8 @@ import com.mplayer.pro.core.branding.LocalDynamicColors
 import com.mplayer.pro.core.utils.SoundManager
 import com.mplayer.pro.ui.theme.TextSecondary
 import com.mplayer.pro.ui.theme.White
+import com.mplayer.pro.weather.WeatherManager
+import com.mplayer.pro.weather.ambientPosterDecoration
 
 /**
  * MaxxPoster — FIEL ao globals.css .maxx-poster (variantes poster/wide/channel).
@@ -170,6 +172,11 @@ fun MaxxPoster(
             }
             .focusable()
     ) {
+        val focusedAmbientPlan = if (focused) {
+            WeatherManager.uiState.collectAsState().value.ambientPlan
+        } else {
+            null
+        }
         Box(
             modifier = Modifier
                 .width(width)
@@ -183,6 +190,13 @@ fun MaxxPoster(
                         else -> Color.Transparent
                     },
                     shape = RoundedCornerShape(if (isRanked) 14.dp else 12.dp)
+                )
+                .then(
+                    if (focused && focusedAmbientPlan != null) {
+                        Modifier.ambientPosterDecoration(focusedAmbientPlan, isFocused = true)
+                    } else {
+                        Modifier
+                    }
                 )
                 .background(if (isRanked) Color(0xFF1A1A1A) else Color(0xFF0D0D0D)) // Web: ranked #1a1a1a / standard #0D0D0D
                 .then(

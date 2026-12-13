@@ -82,6 +82,10 @@ import com.mplayer.pro.core.components.CinemaCoreVolumeHud
 import com.mplayer.pro.core.volume.VolumeController
 import com.mplayer.pro.core.volume.VolumeDirection
 import com.mplayer.pro.features.details.DetailActionButton
+import com.mplayer.pro.features.weather.WeatherPopupDialog
+import com.mplayer.pro.features.weather.WeatherScreen
+import com.mplayer.pro.weather.AtmosphericOverlay
+import com.mplayer.pro.weather.WeatherManager
 
 
 class MainActivity : ComponentActivity() {
@@ -96,6 +100,9 @@ class MainActivity : ComponentActivity() {
         
         // Inicializar SessionManager
         com.mplayer.pro.core.utils.SessionManager.init(this)
+
+        // Inicializar Gerenciador Global de Clima e Efeitos Atmosféricos
+        WeatherManager.ensureInitialized(this)
         
         // Inicializar Performance Monitoring
         try {
@@ -135,6 +142,8 @@ class MainActivity : ComponentActivity() {
                 Box(modifier = Modifier.fillMaxSize().background(DarkBackground)) {
                     
                     val topNavFocusRequester = remember { FocusRequester() }
+                    val weatherPillFocusRequester = remember { FocusRequester() }
+                    var restoreWeatherPillFocusTick by remember { mutableStateOf(0) }
                     val rootFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
                                         // Ponte TopNav → primeira plataforma da Home ("Explorar por Plataforma").
                                         // A HomeScreen registra seu primeiro-card requester aqui (registerFirstPlatformFocus);
@@ -145,6 +154,7 @@ class MainActivity : ComponentActivity() {
                                         // fiel ao Web SettingsDrawer (overlay), em vez de navegar para uma tela cheia.
                                         // A engrenagem da TopNav seta true; o Drawer overlay renderiza por cima (Home viva atrás).
                                         var settingsDrawerOpen by remember { mutableStateOf(false) }
+                                        var showWeatherPopup by remember { mutableStateOf(false) }
                                         var showExitConfirmDialog by remember { mutableStateOf(false) }
                                         var globalExpirationRemainingMs by remember { mutableStateOf(SessionManager.getPanelEntitlementRemainingMs()) }
                                         var globalExpirationDialogOpen by remember {
@@ -236,6 +246,7 @@ class MainActivity : ComponentActivity() {
                     BackHandler(
                         enabled = currentRoute != Screen.Splash.route &&
                             !settingsDrawerOpen &&
+                            !showWeatherPopup &&
                             !globalExpirationDialogOpen &&
                             !showExitConfirmDialog
                     ) {
@@ -874,7 +885,41 @@ class MainActivity : ComponentActivity() {
                                 onNavigate = { navController.navigate(it) }
                             )
                         }
+
+                        composable(Screen.Weather.route) {
+                            WeatherScreen(
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
                     }
+
+                    // Restaura o foco na pílula de clima do TopNav ao fechar o popup
+                    LaunchedEffect(restoreWeatherPillFocusTick) {
+                        if (restoreWeatherPillFocusTick > 0) {
+                            delay(80)
+                            runCatching { weatherPillFocusRequester.requestFocus() }
+                        }
+                    }
+
+                    // --- GLOBAL ATMOSPHERIC EFFECTS OVERLAY (Motor Ambiental Centralizado) ---
+                    val weatherState by WeatherManager.uiState.collectAsState()
+                    val isWeatherOverlayPaused = currentRoute == Screen.Splash.route ||
+                        currentRoute == Screen.Login.route ||
+                        globalExpirationDialogOpen ||
+                        showExitConfirmDialog ||
+                        currentRoute.startsWith("player/") ||
+                        currentRoute.startsWith("player?") ||
+                        currentRoute.startsWith("youtube/") ||
+                        currentRoute.startsWith("fullscreen_player/") ||
+                        (currentRoute == Screen.LiveTV.route &&
+                            (tvViewMode == com.mplayer.pro.features.tv.LiveTvViewMode.WATCHING ||
+                                tvViewMode == com.mplayer.pro.features.tv.LiveTvViewMode.MAXX_DASHBOARD))
+
+                    AtmosphericOverlay(
+                        plan = weatherState.ambientPlan,
+                        isPaused = isWeatherOverlayPaused,
+                        modifier = Modifier.zIndex(6f)
+                    )
 
                     // --- TOP NAVIGATION (Floating on Z-Index) ---
                     val isTvHomePreview = currentRoute == Screen.LiveTV.route && tvViewMode == com.mplayer.pro.features.tv.LiveTvViewMode.HOME_PREVIEW
@@ -883,6 +928,7 @@ class MainActivity : ComponentActivity() {
                         Screen.Home.route,
                         Screen.Search.route,
                         Screen.Featured.route,
+                        Screen.Weather.route,
                         Screen.LiveTV.route,
                         Screen.Sports.route,
                         Screen.SportsFootball.route,
@@ -952,6 +998,8 @@ if ((currentRoute in topNavRoutes || isTvHomePreview) && !hideTopNavForMedia) {
                                                                                                                                 }
                                                                                                                             }
                                                                                                                         } else null,
+                                                            onWeatherQuickPopup = { if (!showWeatherPopup) showWeatherPopup = true },
+                                                            weatherPillFocusRequester = weatherPillFocusRequester,
                                                             onNavigate = { route: String ->
                                                                                             if (route == Screen.Settings.route) {
                                                                                                 // Drawer de Configurações: abre como overlay modal (fiel Web), NÃO navega p/ tela cheia.
@@ -1087,6 +1135,15 @@ if ((currentRoute in topNavRoutes || isTvHomePreview) && !hideTopNavForMedia) {
                                                             navController.navigate(Screen.Profiles.route) {
                                                                 launchSingleTop = true
                                                             }
+                                                        }
+                                                    )
+                                                }
+
+                                                if (showWeatherPopup) {
+                                                    WeatherPopupDialog(
+                                                        onDismiss = {
+                                                            showWeatherPopup = false
+                                                            restoreWeatherPillFocusTick++
                                                         }
                                                     )
                                                 }

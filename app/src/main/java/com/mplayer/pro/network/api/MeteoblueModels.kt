@@ -13,20 +13,36 @@ data class MeteoblueMetadata(
     val latitude: Double?,
     val longitude: Double?,
     val height: Int?,
-    val timezone_abbreviation: String?
+    @SerializedName("timezone_abbrevation") val timezoneAbbreviation: String?
 )
 
+/**
+ * Contrato real do pacote `basic-1h_current` da Meteoblue:
+ * `data_current` retorna valores escalares (não listas).
+ */
 data class MeteoblueCurrent(
-    val temperature: List<Double>?,
-    val humidity: List<Int>?,
-    val windspeed: List<Double>?,
-    val pictocode: List<Int>?,
-    val isdaylight: List<Int>?,
-    val time: List<String>?
+    val time: String?,
+    val temperature: Double?,
+    val windspeed: Double?,
+    val pictocode: Int?,
+    @SerializedName("pictocode_detailed") val pictocodeDetailed: Int?,
+    val isdaylight: Int?,
+    val isobserveddata: Int?
 )
 
+/**
+ * Previsão horária real do pacote `basic-1h_current`:
+ * inclui temperatura, sensação térmica, umidade relativa, vento (m/s),
+ * fração de neve e probabilidade de precipitação.
+ */
 data class MeteoblueForecast1h(
     val time: List<String>?,
     val temperature: List<Double>?,
-    val pictocode: List<Int>?
+    val felttemperature: List<Double>?,
+    val relativehumidity: List<Int>?,
+    val windspeed: List<Double>?,
+    val pictocode: List<Int>?,
+    val isdaylight: List<Int>?,
+    val snowfraction: List<Double>?,
+    @SerializedName("precipitation_probability") val precipitationProbability: List<Int>?
 )

@@ -12,9 +12,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Celebration
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.WbSunny
+import com.mplayer.pro.weather.AtmosphericCondition
+import com.mplayer.pro.weather.CommemorativeEvent
+import com.mplayer.pro.weather.EffectIntensity
+import com.mplayer.pro.weather.PerformanceProfile
+import com.mplayer.pro.weather.WeatherEffectMode
+import com.mplayer.pro.weather.WeatherManager
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Info
@@ -535,23 +545,171 @@ private fun SectionPlayer(dc: DynamicColorPalette, onNavigate: (String) -> Unit)
 @Composable
 private fun SectionAparencia(dc: DynamicColorPalette) {
     var animationsOn by remember { mutableStateOf(true) }
-    SettingSectionTitle("Aparência", dc.focus) {
-        DrawerItem(
-            label = "Tema",
-            detail = SessionManager.getTheme(),
-            icon = Icons.Default.Palette,
-            accent = dc.focus,
-            showTopBorder = false,
-            onClick = { cycleTheme() }
-        )
-        DrawerItem(
-            label = "Animações",
-            detail = if (animationsOn) "ON" else "OFF",
-            icon = Icons.Default.AutoAwesome,
-            accent = dc.focus,
-            toggle = true,
-            onClick = { animationsOn = !animationsOn }
-        )
+    val weatherState by WeatherManager.uiState.collectAsState()
+    val s = weatherState.settings
+    val masterOn = s.masterEnabled
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        SettingSectionTitle("Aparência", dc.focus) {
+            DrawerItem(
+                label = "Tema",
+                detail = SessionManager.getTheme(),
+                icon = Icons.Default.Palette,
+                accent = dc.focus,
+                showTopBorder = false,
+                onClick = { cycleTheme() }
+            )
+            DrawerItem(
+                label = "Animações",
+                detail = if (animationsOn) "ON" else "OFF",
+                icon = Icons.Default.AutoAwesome,
+                accent = dc.focus,
+                toggle = true,
+                toggleChecked = animationsOn,
+                onClick = { animationsOn = !animationsOn }
+            )
+        }
+
+        SettingSectionTitle("Clima e Efeitos Ambientais", dc.focus) {
+            // Interruptor principal
+            DrawerItem(
+                label = "Efeitos Ambientais",
+                detail = if (masterOn) "ATIVADO" else "DESATIVADO",
+                icon = Icons.Default.AutoAwesome,
+                accent = dc.focus,
+                toggle = true,
+                toggleChecked = masterOn,
+                showTopBorder = false,
+                onClick = { WeatherManager.setMasterEffectsEnabled(!masterOn) }
+            )
+
+            // Efeitos climáticos (Automático / Manual / Desativado)
+            DrawerItem(
+                label = "Efeitos climáticos",
+                detail = if (masterOn) s.weatherMode.label else "Desativado (Geral OFF)",
+                icon = Icons.Default.Cloud,
+                accent = dc.focus,
+                enabled = masterOn,
+                onClick = {
+                    val modes = WeatherEffectMode.entries
+                    val next = modes[(modes.indexOf(s.weatherMode) + 1) % modes.size]
+                    WeatherManager.setWeatherEffectMode(next)
+                }
+            )
+
+            // Simulação manual de clima (visível quando em modo Manual)
+            if (s.weatherMode == WeatherEffectMode.MANUAL) {
+                val curManual = s.manualCondition ?: AtmosphericCondition.RAIN
+                DrawerItem(
+                    label = "Simulação climática",
+                    detail = curManual.label,
+                    icon = Icons.Default.WbSunny,
+                    accent = dc.focus,
+                    enabled = masterOn,
+                    onClick = {
+                        val list = AtmosphericCondition.entries
+                        val next = list[(list.indexOf(curManual) + 1) % list.size]
+                        WeatherManager.setManualWeatherCondition(next)
+                    }
+                )
+            }
+
+            // Estações do ano
+            DrawerItem(
+                label = "Estações do ano",
+                detail = when {
+                    !masterOn -> "Desativado"
+                    s.seasonsEnabled -> "Auto (${weatherState.detectedSeason.label})"
+                    else -> "Desativado"
+                },
+                icon = Icons.Default.AcUnit,
+                accent = dc.focus,
+                toggle = true,
+                toggleChecked = masterOn && s.seasonsEnabled,
+                enabled = masterOn,
+                onClick = { WeatherManager.setSeasonsEnabled(!s.seasonsEnabled) }
+            )
+
+            // Datas comemorativas
+            DrawerItem(
+                label = "Datas comemorativas",
+                detail = when {
+                    !masterOn -> "Desativado"
+                    !s.holidaysEnabled -> "Desativado"
+                    s.manualHolidayOverride != null -> "Simulação: ${s.manualHolidayOverride.label}"
+                    weatherState.detectedHoliday != CommemorativeEvent.NONE -> "Auto (${weatherState.detectedHoliday.label})"
+                    else -> "Automático"
+                },
+                icon = Icons.Default.Celebration,
+                accent = dc.focus,
+                toggle = true,
+                toggleChecked = masterOn && s.holidaysEnabled,
+                enabled = masterOn,
+                onClick = { WeatherManager.setHolidaysEnabled(!s.holidaysEnabled) }
+            )
+
+            // Prévia / Teste determinístico de data comemorativa (quando datas comemorativas ativas)
+            if (masterOn && s.holidaysEnabled) {
+                val holidayOptions = listOf<CommemorativeEvent?>(
+                    null,
+                    CommemorativeEvent.CHRISTMAS,
+                    CommemorativeEvent.NEW_YEAR,
+                    CommemorativeEvent.EASTER,
+                    CommemorativeEvent.CARNIVAL,
+                    CommemorativeEvent.FESTA_JUNINA
+                )
+                val holidayDetail = s.manualHolidayOverride?.label ?: "Calendário real"
+                DrawerItem(
+                    label = "Tema comemorativo",
+                    detail = holidayDetail,
+                    icon = Icons.Default.CalendarMonth,
+                    accent = dc.focus,
+                    enabled = masterOn,
+                    onClick = {
+                        val idx = holidayOptions.indexOf(s.manualHolidayOverride)
+                        val next = holidayOptions[(idx + 1) % holidayOptions.size]
+                        WeatherManager.setManualHolidayOverride(next)
+                    }
+                )
+            }
+
+            // Intensidade (Suave padrão; Intenso apenas quando hardware permitir)
+            val allowedIntensities = if (WeatherManager.isLowRamDevice && s.performanceProfile != PerformanceProfile.FULL) {
+                listOf(EffectIntensity.OFF, EffectIntensity.SUBTLE, EffectIntensity.NORMAL)
+            } else {
+                EffectIntensity.entries
+            }
+            DrawerItem(
+                label = "Intensidade",
+                detail = if (masterOn) s.intensity.label else "Desligado",
+                icon = Icons.Default.Tune,
+                accent = dc.focus,
+                enabled = masterOn,
+                onClick = {
+                    val idx = allowedIntensities.indexOf(s.intensity).coerceAtLeast(0)
+                    val next = allowedIntensities[(idx + 1) % allowedIntensities.size]
+                    WeatherManager.setIntensity(next)
+                }
+            )
+
+            // Desempenho (ajuste automático para TV Box)
+            DrawerItem(
+                label = "Desempenho",
+                detail = if (s.performanceProfile == PerformanceProfile.AUTO) {
+                    if (WeatherManager.isLowRamDevice) "Auto (TV Box Eco)" else "Auto (Completo)"
+                } else {
+                    s.performanceProfile.label
+                },
+                icon = Icons.Default.Memory,
+                accent = dc.focus,
+                enabled = masterOn,
+                onClick = {
+                    val profiles = PerformanceProfile.entries
+                    val next = profiles[(profiles.indexOf(s.performanceProfile) + 1) % profiles.size]
+                    WeatherManager.setPerformanceProfile(next)
+                }
+            )
+        }
     }
 }
 
@@ -683,11 +841,14 @@ private fun DrawerItem(
     accent: Color,
     destructive: Boolean = false,
     toggle: Boolean = false,
+    toggleChecked: Boolean = true,
+    enabled: Boolean = true,
     showTopBorder: Boolean = true,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) 1.01f else 1f)
+    val rowAlpha = if (enabled) 1f else 0.45f
 
     Column {
         // Separador superior (fiel Web .rowBtn::border-top: rgba(255,255,255,0.06)), exceto na 1ª linha
@@ -702,13 +863,13 @@ private fun DrawerItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .graphicsLayer { scaleX = scale; scaleY = scale; alpha = rowAlpha }
                 .clip(RoundedCornerShape(8.dp))
                 .background(if (focused) accent.copy(alpha = 0.08f) else Color.Transparent)
                 .focusRingShape(isFocused = focused, color = accent, shape = RoundedCornerShape(8.dp), glowWidth = 0.dp)
                 .onFocusChanged { focused = it.isFocused }
                 .onKeyEvent { keyEvent ->
-                    if (keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
+                    if (enabled && keyEvent.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
                         (keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
                             keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_ENTER ||
                             keyEvent.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)
@@ -719,7 +880,7 @@ private fun DrawerItem(
                     } else false
                 }
                 .focusable()
-                .clickable {
+                .clickable(enabled = enabled) {
                     SoundManager.playClick()
                     onClick()
                 }
@@ -757,16 +918,22 @@ private fun DrawerItem(
 
         // Lado direito
         if (toggle) {
+            val pillColor = if (toggleChecked) accent else Color.White.copy(alpha = 0.35f)
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(accent.copy(alpha = 0.12f))
-                    .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(50))
+                    .background(pillColor.copy(alpha = if (toggleChecked) 0.14f else 0.08f))
+                    .border(1.dp, pillColor.copy(alpha = 0.45f), RoundedCornerShape(50))
                     .padding(horizontal = 10.dp, vertical = 5.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(detail ?: "ON", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 0.2.sp)
-                    Box(modifier = Modifier.size(14.dp).clip(RoundedCornerShape(7.dp)).background(Color.White).shadow(8.dp, RoundedCornerShape(7.dp), spotColor = Color.White.copy(alpha = 0.3f)))
+                    if (!toggleChecked) {
+                        Box(modifier = Modifier.size(14.dp).clip(RoundedCornerShape(7.dp)).background(Color.White.copy(alpha = 0.45f)))
+                    }
+                    Text(detail ?: if (toggleChecked) "ON" else "OFF", color = pillColor, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 0.2.sp)
+                    if (toggleChecked) {
+                        Box(modifier = Modifier.size(14.dp).clip(RoundedCornerShape(7.dp)).background(Color.White).shadow(8.dp, RoundedCornerShape(7.dp), spotColor = Color.White.copy(alpha = 0.3f)))
+                    }
                 }
             }
         } else {

@@ -17,8 +17,22 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AcUnit
+import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.LocalFlorist
+import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.WbSunny
+import com.mplayer.pro.features.weather.WeatherVectorIcon
+import com.mplayer.pro.weather.AtmosphericCondition
+import com.mplayer.pro.weather.WeatherManager
+import com.mplayer.pro.weather.ambientLogoDecoration
+import com.mplayer.pro.weather.ambientTopNavDecoration
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -112,8 +126,12 @@ fun TopNav(
     onNavigate: (String) -> Unit,
     // Ponte de foco: quando DPAD_DOWN for pressionado num item, em vez de depender só de
     // moveFocus(Down) genérico (frágil na Home), chama este callback. Na Home leva ao 1º card da plataforma.
-    onDownFromTopNav: (() -> Unit)? = null
+    onDownFromTopNav: (() -> Unit)? = null,
+    onWeatherQuickPopup: (() -> Unit)? = null,
+    weatherPillFocusRequester: FocusRequester? = null
 ) {
+    val weatherState by WeatherManager.uiState.collectAsState()
+
     val baseDc = LocalDynamicColors.current
 
     // K4 Contextual: resolve o contexto de identidade (NORMAL, KIDS, ANIME) a partir da rota ativa
@@ -214,6 +232,7 @@ fun TopNav(
                         )
                     )
                 )
+                .ambientTopNavDecoration(weatherState.ambientPlan)
                 .padding(horizontal = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -242,13 +261,15 @@ fun TopNav(
                         )
                     }
 
-                    LogoWithGlow(
-                        logoPath = activeLogoPath,
-                        appName = activeAppName,
-                        glowColor = dc.focus,
-                        glowColorSoft = dc.focusGlow,
-                        fallbackLogo = activeFallbackLogo
-                    )
+                    Box(modifier = Modifier.ambientLogoDecoration(weatherState.ambientPlan)) {
+                        LogoWithGlow(
+                            logoPath = activeLogoPath,
+                            appName = activeAppName,
+                            glowColor = dc.focus,
+                            glowColorSoft = dc.focusGlow,
+                            fallbackLogo = activeFallbackLogo
+                        )
+                    }
 
                     Row(
                         // Cápsula EXTERNA que envolve todos os botões (fiel ao Web .items + menuBoxStyle):
@@ -289,21 +310,81 @@ fun TopNav(
                     }
                 }
 
-                // Clima: 14sp | Hora: 16sp (fiel ao Web .weather 14px / .clock 16px)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(
-                        Icons.Default.WbSunny, contentDescription = "Clima",
-                        tint = White.copy(alpha = 0.8f),
-                        modifier = Modifier.size(18.dp)
-                    )
+                var isWeatherFocused by remember { mutableStateOf(false) }
+                val weatherScale by animateFloatAsState(if (isWeatherFocused) 1.05f else 1.0f)
+
+                // Clima interativo fiel à 2ª imagem (ícone + cidade em cima + temperatura embaixo; OK abre o Popup centralizado)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        modifier = Modifier
+                            .then(if (weatherPillFocusRequester != null) Modifier.focusRequester(weatherPillFocusRequester) else Modifier)
+                            .graphicsLayer(scaleX = weatherScale, scaleY = weatherScale)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                if (isWeatherFocused) dc.focus.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f)
+                            )
+                            .focusRingShape(
+                                isFocused = isWeatherFocused,
+                                color = dc.focus,
+                                shape = RoundedCornerShape(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                            .onFocusChanged {
+                                if (it.isFocused) SoundManager.playFocus()
+                                isWeatherFocused = it.isFocused
+                            }
+                            .onPreviewKeyEvent { keyEvent ->
+                                if (keyEvent.key == Key.DirectionDown && keyEvent.type == KeyEventType.KeyDown && onDownFromTopNav != null) {
+                                    onDownFromTopNav.invoke()
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                            .focusable()
+                            .clickable {
+                                SoundManager.playClick()
+                                if (onWeatherQuickPopup != null) {
+                                    onWeatherQuickPopup()
+                                } else {
+                                    onNavigate(Screen.Weather.route)
+                                }
+                            }
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        WeatherVectorIcon(
+                            condition = weatherState.realCondition,
+                            size = 24.dp
+                        )
+                        Column(verticalArrangement = Arrangement.Center) {
+                            Text(
+                                text = weatherState.city.name,
+                                color = White.copy(alpha = if (isWeatherFocused) 0.95f else 0.72f),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                lineHeight = 11.sp,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = weatherState.displayTempText,
+                                color = White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                lineHeight = 15.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
                     Text(
-                        text = "28°C", color = White.copy(alpha = 0.8f),
-                        fontSize = 14.sp, fontWeight = FontWeight.Medium
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = currentTime, color = White,
-                        fontSize = 16.sp, fontWeight = FontWeight.Bold
+                        text = currentTime,
+                        color = White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
                     )
                 }
 

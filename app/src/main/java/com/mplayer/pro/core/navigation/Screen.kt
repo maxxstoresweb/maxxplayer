@@ -100,4 +100,6 @@ sealed class Screen(val route: String) {
     object SportsFootballMatch : Screen("sports/futebol/partida/{matchId}") {
         fun createRoute(matchId: String) = "sports/futebol/partida/$matchId"
     }
+
+    object Weather : Screen("weather")
 }
