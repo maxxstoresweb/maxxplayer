@@ -202,29 +202,8 @@ class HomeViewModel : ViewModel(), DIAware {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 Log.i("HomeViewModel", "⚽ [loadSoccerGamesForHome] Iniciando busca de Jogos do Dia...")
-                // 1. Busca partidas oficiais do Football-Data.org (paridade com MAXX PLAYER-WEB)
-                val cal = Calendar.getInstance()
-                val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-                val todayStr = sdf.format(cal.time)
-                cal.add(Calendar.DAY_OF_YEAR, 1)
-                val tomorrowStr = sdf.format(cal.time)
-
-                var footballDataGames = sportsRepository.getFootballDataMatches(
-                    dateFrom = todayStr,
-                    dateTo = tomorrowStr
-                )
-
-                // Se a janela de 1 dia vier vazia (ex: virada de noite UTC), expande a busca
-                if (footballDataGames.isEmpty()) {
-                    cal.add(Calendar.DAY_OF_YEAR, -2) // Ontem
-                    val yesterdayStr = sdf.format(cal.time)
-                    cal.add(Calendar.DAY_OF_YEAR, 4) // +3 dias a frente
-                    val futureStr = sdf.format(cal.time)
-                    footballDataGames = sportsRepository.getFootballDataMatches(
-                        dateFrom = yesterdayStr,
-                        dateTo = futureStr
-                    )
-                }
+                // 1. Busca partidas oficiais do Football-Data.org via cache compartilhado (Home + Live TV)
+                val footballDataGames = sportsRepository.getTodayFootballDataMatchesWithFallback()
                 Log.i("HomeViewModel", "⚽ [loadSoccerGamesForHome] Football-Data retornou ${footballDataGames.size} partidas")
 
                 val teamLogoRepository = runCatching {
