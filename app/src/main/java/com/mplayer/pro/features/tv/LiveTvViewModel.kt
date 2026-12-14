@@ -67,6 +67,9 @@ class LiveTvViewModel : ViewModel(), DIAware {
     private val _soccerTeamLogos = MutableStateFlow<Map<Int, String>>(emptyMap())
     val soccerTeamLogos: StateFlow<Map<Int, String>> = _soccerTeamLogos
 
+    private val _footballDataGames = MutableStateFlow<List<com.mplayer.pro.features.homer.HomeSoccerGameItem>>(emptyList())
+    val footballDataGames: StateFlow<List<com.mplayer.pro.features.homer.HomeSoccerGameItem>> = _footballDataGames
+
 
     private val _allChannelGroups = MutableStateFlow<List<ChannelGroup>>(emptyList())
     private val _filteredChannelGroups = MutableStateFlow<List<ChannelGroup>>(emptyList())
@@ -77,17 +80,27 @@ class LiveTvViewModel : ViewModel(), DIAware {
     // em remember{} na main thread a cada troca de categoria (crash Stack.pop
     // index=-1 no XPLUS_V3 e MXQ, heap ~88%, GC intenso). Agora a derivação roda
     // em Dispatchers.Default via combine; a UI apenas coleta estado pronto.
+    private data class GamesBuilderInput(
+        val channels: List<ChannelGroup>,
+        val legacyGames: List<com.mplayer.pro.network.api.SoccerGame>,
+        val legacyLogos: Map<Int, String>,
+        val officialGames: List<com.mplayer.pro.features.homer.HomeSoccerGameItem>
+    )
+
     private val gamesBuilderScope = kotlinx.coroutines.flow.combine(
-        filteredChannelGroups, soccerGames, soccerTeamLogos
-    ) { channels, games, logos -> Triple(channels, games, logos) }
+        filteredChannelGroups, soccerGames, soccerTeamLogos, _footballDataGames
+    ) { channels, games, logos, official -> GamesBuilderInput(channels, games, logos, official) }
         .conflate()
         .flowOn(kotlinx.coroutines.Dispatchers.Default)
 
     val soccerTeamLogosByName: StateFlow<Map<String, String>> =
         gamesBuilderScope
-            .map { (_, games, logos) ->
-                if (games.isEmpty()) emptyMap()
-                else buildSoccerTeamLogosByName(games, logos)
+            .map { input ->
+                buildUnifiedTeamLogosByName(
+                    officialGames = input.officialGames,
+                    legacyMatches = input.legacyGames,
+                    teamLogosById = input.legacyLogos
+                )
             }
             .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyMap())
 
@@ -96,24 +109,25 @@ class LiveTvViewModel : ViewModel(), DIAware {
 
     val dashboardGames: StateFlow<List<DashboardGameEntry>> =
         gamesBuilderScope
-            .map { (channels, games, logos) ->
-                val result = if (channels.isEmpty()) emptyList()
-                else {
-                    val logosByName = if (games.isEmpty()) emptyMap()
-                        else buildSoccerTeamLogosByName(games, logos)
-                    channels.mapIndexed { index, channel ->
-                        buildDashboardGameEntry(
-                            channel = channel,
-                            index = index,
-                            matches = games,
-                            teamLogosById = logos,
-                            teamLogosByName = logosByName
-                        )
-                    }
-                }
+            .map { input ->
+                val logosByName = buildUnifiedTeamLogosByName(
+                    officialGames = input.officialGames,
+                    legacyMatches = input.legacyGames,
+                    teamLogosById = input.legacyLogos
+                )
+                val result = buildDashboardGameEntries(
+                    channels = input.channels,
+                    officialGames = input.officialGames,
+                    legacyMatches = input.legacyGames,
+                    teamLogosById = input.legacyLogos,
+                    teamLogosByName = logosByName
+                )
                 val catId = _selectedCategoryId.value
                 _dashboardGamesCategoryId.value = catId
-                R12Trace.log("VM_DASHBOARD_GAMES_UPDATE", "catId=$catId channelsCount=${channels.size} matchesCount=${games.size} resultCount=${result.size}")
+                R12Trace.log(
+                    "VM_DASHBOARD_GAMES_UPDATE",
+                    "catId=$catId channelsCount=${input.channels.size} officialCount=${input.officialGames.size} matchesCount=${input.legacyGames.size} resultCount=${result.size}"
+                )
                 result
             }
             .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
@@ -151,31 +165,89 @@ class LiveTvViewModel : ViewModel(), DIAware {
     }
 
     private fun loadSports() {
-            viewModelScope.launch {
-                try {
-                    val teams = sportsRepository.getTeams()
-                    val today = sportsRepository.getTodayGames()
-                    val live = sportsRepository.getLiveGames()
-                    _soccerGames.value = (live + today).distinctBy { it.id }
-                
-                    // Team logos básicos (compatibilidade com código existente)
-                    _soccerTeamLogos.value = teams
-                        .mapNotNull { team ->
-                            val logo = team.logoUrl?.trim().orEmpty()
-                            if (logo.isBlank()) null else team.id to logo
+        viewModelScope.launch {
+            try {
+                val teamLogoRepository = runCatching {
+                    MaxxApplication.instance.di.direct.instance<TeamLogoRepository>()
+                }.getOrNull()
+
+                // 1. Fonte oficial unificada com a Home: Football-Data.org (cache compartilhado)
+                val officialGames = sportsRepository.getTodayFootballDataMatchesWithFallback()
+                if (officialGames.isNotEmpty()) {
+                    val resolvedLogosByName = linkedMapOf<String, String>()
+                    officialGames.forEach { game ->
+                        game.homeLogo?.takeIf { it.isNotBlank() }?.let { resolvedLogosByName[game.homeTeam] = it }
+                        game.awayLogo?.takeIf { it.isNotBlank() }?.let { resolvedLogosByName[game.awayTeam] = it }
+                    }
+                    teamLogoRepository?.registerResolvedLogos(resolvedLogosByName)
+
+                    val enrichedOfficial = officialGames.map { game ->
+                        game.copy(
+                            homeLogo = game.homeLogo?.takeIf { it.isNotBlank() }
+                                ?: teamLogoRepository?.getLogoByName(game.homeTeam),
+                            awayLogo = game.awayLogo?.takeIf { it.isNotBlank() }
+                                ?: teamLogoRepository?.getLogoByName(game.awayTeam)
+                        )
+                    }
+                    _footballDataGames.value = enrichedOfficial
+
+                    // Mantem _soccerGames e _soccerTeamLogos populados para compatibilidade com consumidores legados
+                    val syntheticLogosById = linkedMapOf<Int, String>()
+                    val mappedLegacy = enrichedOfficial.mapIndexed { idx, game ->
+                        val homeId = (idx * 2) + 1
+                        val awayId = (idx * 2) + 2
+                        game.homeLogo?.takeIf { it.isNotBlank() }?.let { syntheticLogosById[homeId] = it }
+                        game.awayLogo?.takeIf { it.isNotBlank() }?.let { syntheticLogosById[awayId] = it }
+                        val scoreParts = game.score?.split("x", "X")?.mapNotNull { it.trim().toIntOrNull() }
+                        val legacyStatus = when {
+                            game.isLive -> "InProgress"
+                            game.status.equals("ENCERRADO", ignoreCase = true) -> "Final"
+                            else -> "Scheduled"
                         }
-                        .toMap()
-                
-                    // Inicializa TeamLogoRepository para cache avançado
-                    val teamLogoRepository = MaxxApplication.instance.di.direct.instance<TeamLogoRepository>()
-                    teamLogoRepository.initializeCache(teams)
-                
-                    android.util.Log.d("LiveTvViewModel", "⚽ Jogos carregados: ${_soccerGames.value.size} | Logos: ${teams.count { it.logoUrl?.isNotBlank() == true }}")
-                } catch (e: Exception) {
-                    android.util.Log.e("LiveTvViewModel", "❌ Erro ao carregar esportes: ${e.message}")
+                        com.mplayer.pro.network.api.SoccerGame(
+                            id = game.id.toIntOrNull() ?: (100000 + idx),
+                            dateTime = null,
+                            status = legacyStatus,
+                            homeTeamId = homeId,
+                            awayTeamId = awayId,
+                            homeTeam = game.homeTeam,
+                            awayTeam = game.awayTeam,
+                            homeScore = scoreParts?.getOrNull(0),
+                            awayScore = scoreParts?.getOrNull(1),
+                            competitionName = game.league
+                        )
+                    }
+                    _soccerTeamLogos.value = syntheticLogosById
+                    _soccerGames.value = mappedLegacy
+
+                    android.util.Log.i(
+                        "LiveTvViewModel",
+                        "⚽ [loadSports] Football-Data carregado: ${enrichedOfficial.size} jogos | Escudos: ${resolvedLogosByName.size}"
+                    )
+                    return@launch
                 }
+
+                // 2. Fallback legado SportsData.io apenas se Football-Data retornar vazio
+                val teams = sportsRepository.getTeams()
+                val today = sportsRepository.getTodayGames()
+                val live = sportsRepository.getLiveGames()
+                _soccerGames.value = (live + today).distinctBy { it.id }
+
+                _soccerTeamLogos.value = teams
+                    .mapNotNull { team ->
+                        val logo = team.logoUrl?.trim().orEmpty()
+                        if (logo.isBlank()) null else team.id to logo
+                    }
+                    .toMap()
+
+                teamLogoRepository?.initializeCache(teams)
+
+                android.util.Log.d("LiveTvViewModel", "⚽ [loadSports] Fallback SportsData: ${_soccerGames.value.size} jogos | Logos: ${teams.count { it.logoUrl?.isNotBlank() == true }}")
+            } catch (e: Exception) {
+                android.util.Log.e("LiveTvViewModel", "❌ Erro ao carregar esportes: ${e.message}")
             }
         }
+    }
 
     fun unlockAdult(pin: String): Boolean {
         val currentPin = com.mplayer.pro.core.utils.SessionManager.getAdultPin()
@@ -247,10 +319,15 @@ class LiveTvViewModel : ViewModel(), DIAware {
                         // Cache de nomes de categorias para uso no processamento das streams
                         com.mplayer.pro.core.utils.SessionManager.saveCategoryName(sCat.category_id, sCat.category_name)
 
-                        // Verifica se o NOME da pasta do servidor bate com as keywords de alguma Smart Category nossa
+                        // Verifica se o NOME da pasta do servidor bate com as keywords de alguma Smart Category nossa (respeitando excludeKeywords)
+                        val folderLower = sCat.category_name.lowercase()
                         val matchedSmartCat = mergedCats.find { smartCat ->
-                            smartCat.serverCategoryIds.contains(sCat.category_id) || 
-                            smartCat.keywords.any { keyword -> sCat.category_name.lowercase().contains(keyword) }
+                            val excluded = smartCat.excludeKeywords.isNotEmpty() &&
+                                smartCat.excludeKeywords.any { ex -> folderLower.contains(ex) }
+                            !excluded && (
+                                smartCat.serverCategoryIds.contains(sCat.category_id) ||
+                                    smartCat.keywords.any { keyword -> folderLower.contains(keyword) }
+                                )
                         }
 
                         if (matchedSmartCat != null) {

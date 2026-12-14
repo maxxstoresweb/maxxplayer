@@ -1,5 +1,10 @@
 package com.mplayer.pro
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,7 +17,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.withFrameNanos
 import com.mplayer.pro.core.components.LocalResponsiveDimensions
 import com.mplayer.pro.core.components.createResponsiveDimensions
 import androidx.compose.ui.platform.LocalConfiguration
@@ -87,13 +96,25 @@ import com.mplayer.pro.features.weather.WeatherPopupDialog
 import com.mplayer.pro.features.weather.WeatherScreen
 import com.mplayer.pro.network.connectivity.NetworkMonitorManager
 import com.mplayer.pro.network.connectivity.SpeedTestManager
+import com.mplayer.pro.weather.AmbientScreenPolicy
+import com.mplayer.pro.weather.AmbientScreenPolicyResolver
+import com.mplayer.pro.weather.AmbientSpriteBank
 import com.mplayer.pro.weather.AtmosphericOverlay
+import com.mplayer.pro.weather.EffectIntensity
+import com.mplayer.pro.weather.LocalAmbientFrostState
+import com.mplayer.pro.weather.LocalAmbientPlan
+import com.mplayer.pro.weather.LocalAmbientPulse
+import com.mplayer.pro.weather.LocalAmbientScreenPolicy
+import com.mplayer.pro.weather.LocalAmbientSprites
+import com.mplayer.pro.weather.LocalAmbientTimeState
 import com.mplayer.pro.weather.WeatherManager
 
 
 class MainActivity : ComponentActivity() {
     private var panelPresenceJob: Job? = null
     private lateinit var volumeController: VolumeController
+    private var debugAmbientReceiver: BroadcastReceiver? = null
+    private var debugNavigateAction: ((String) -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -106,6 +127,46 @@ class MainActivity : ComponentActivity() {
 
         // Inicializar Gerenciador Global de Clima e Efeitos Atmosféricos
         WeatherManager.ensureInitialized(this)
+
+        if (BuildConfig.DEBUG) {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    val preset = intent?.getStringExtra("preset")
+                    if (!preset.isNullOrBlank()) {
+                        WeatherManager.applyDevVisualTestPreset(preset)
+                    }
+                    val intensityName = intent?.getStringExtra("intensity")
+                    if (!intensityName.isNullOrBlank()) {
+                        runCatching { EffectIntensity.valueOf(intensityName.uppercase()) }
+                            .getOrNull()?.let { WeatherManager.setIntensity(it) }
+                    }
+                    if (intent?.hasExtra("master") == true) {
+                        WeatherManager.setMasterEffectsEnabled(intent.getBooleanExtra("master", true))
+                    }
+                    if (intent?.hasExtra("particles") == true) {
+                        WeatherManager.setParticlesEnabled(intent.getBooleanExtra("particles", true))
+                    }
+                    if (intent?.hasExtra("scenography") == true) {
+                        WeatherManager.setScenographyEnabled(intent.getBooleanExtra("scenography", true))
+                    }
+                    if (intent?.hasExtra("year") == true) {
+                        WeatherManager.setNewYearTargetYear(intent.getIntExtra("year", 2027))
+                    }
+                    val route = intent?.getStringExtra("route")
+                    if (!route.isNullOrBlank()) {
+                        runOnUiThread { debugNavigateAction?.invoke(route) }
+                    }
+                }
+            }
+            val filter = IntentFilter("com.mplayer.pro.DEBUG_AMBIENT_PRESET")
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(receiver, filter, RECEIVER_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(receiver, filter)
+            }
+            debugAmbientReceiver = receiver
+        }
 
         // Inicializar Monitor Reativo de Conectividade Wi-Fi / Ethernet e Motor de Teste de Velocidade
         NetworkMonitorManager.ensureInitialized(this)
@@ -167,6 +228,30 @@ class MainActivity : ComponentActivity() {
                                         var showWeatherPopup by remember { mutableStateOf(false) }
                                         var showInternetPopup by remember { mutableStateOf(false) }
                                         var showExitConfirmDialog by remember { mutableStateOf(false) }
+                                        if (BuildConfig.DEBUG) {
+                                            debugNavigateAction = { targetRoute ->
+                                                runCatching {
+                                                    if (targetRoute == Screen.Settings.route) {
+                                                        settingsDrawerOpen = true
+                                                    } else {
+                                                        settingsDrawerOpen = false
+                                                        if (targetRoute == Screen.Home.route) {
+                                                            val popped = navController.popBackStack(Screen.Home.route, inclusive = false)
+                                                            if (!popped) {
+                                                                navController.navigate(Screen.Home.route) {
+                                                                    launchSingleTop = true
+                                                                }
+                                                            }
+                                                        } else {
+                                                            navController.navigate(targetRoute) {
+                                                                popUpTo(Screen.Home.route) { saveState = false }
+                                                                launchSingleTop = true
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
                                         var globalExpirationRemainingMs by remember { mutableStateOf(SessionManager.getPanelEntitlementRemainingMs()) }
                                         var globalExpirationDialogOpen by remember {
                                             mutableStateOf(
@@ -251,6 +336,90 @@ class MainActivity : ComponentActivity() {
                     // LiveTvViewModel instanciado sob demanda para não estourar memória no boot/login/perfis/home
                     var sharedTvViewModelRef by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.mplayer.pro.features.tv.LiveTvViewModel?>(null) }
                     val tvViewMode = sharedTvViewModelRef?.viewMode?.collectAsState()?.value ?: com.mplayer.pro.features.tv.LiveTvViewMode.HOME_PREVIEW
+
+                    val weatherState by WeatherManager.uiState.collectAsState()
+                    var isInlineFullscreenVideoActive by remember { mutableStateOf(false) }
+                    val decorView = window.decorView
+                    val watchInlineFullscreen = currentRoute.startsWith("details/") ||
+                        currentRoute == Screen.LiveTV.route
+                    LaunchedEffect(watchInlineFullscreen, currentRoute, decorView) {
+                        if (!watchInlineFullscreen) {
+                            isInlineFullscreenVideoActive = false
+                            return@LaunchedEffect
+                        }
+                        while (true) {
+                            val next = decorView.width > 0 && decorView.height > 0 &&
+                                hasFullscreenMediaView(decorView, decorView.width, decorView.height)
+                            if (next != isInlineFullscreenVideoActive) {
+                                isInlineFullscreenVideoActive = next
+                            }
+                            kotlinx.coroutines.delay(250L)
+                        }
+                    }
+                    val isLiveTvFullscreen = currentRoute == Screen.LiveTV.route &&
+                        (tvViewMode == com.mplayer.pro.features.tv.LiveTvViewMode.WATCHING ||
+                            tvViewMode == com.mplayer.pro.features.tv.LiveTvViewMode.MAXX_DASHBOARD)
+                    val ambientPolicy = AmbientScreenPolicyResolver.resolve(
+                        currentRoute = currentRoute,
+                        isLiveTvFullscreen = isLiveTvFullscreen,
+                        isHomeLoading = (currentRoute == Screen.Home.route && isHomeLoadingState),
+                        hasModalOpen = settingsDrawerOpen ||
+                            showWeatherPopup ||
+                            showInternetPopup ||
+                            globalExpirationDialogOpen ||
+                            showExitConfirmDialog,
+                        isInlineFullscreenMedia = isInlineFullscreenVideoActive
+                    )
+                    val ambientSprites = AmbientSpriteBank.rememberAmbientSprites(
+                        plan = weatherState.ambientPlan,
+                        isPaused = ambientPolicy.evictSprites
+                    )
+                    val isLowCostPulse = !weatherState.ambientPlan.effectsActive ||
+                        weatherState.ambientPlan.reduceAnimations ||
+                        ambientPolicy.suspendLoop
+                    val isEcoClock = weatherState.ambientPlan.isEcoMode
+                    val ambientTimeSecState = remember { mutableFloatStateOf(0.4f) }
+                    LaunchedEffect(isLowCostPulse, isEcoClock) {
+                        if (isLowCostPulse) return@LaunchedEffect
+                        var lastFrameNanos = 0L
+                        var lastEmitNanos = 0L
+                        val minStepNanos = if (isEcoClock) 33_000_000L else 16_000_000L
+                        while (true) {
+                            withFrameNanos { now ->
+                                if (lastFrameNanos != 0L) {
+                                    if (now - lastEmitNanos >= minStepNanos) {
+                                        val dt = ((now - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, 0.08f)
+                                        ambientTimeSecState.floatValue += dt
+                                        lastEmitNanos = now
+                                        lastFrameNanos = now
+                                    }
+                                } else {
+                                    lastFrameNanos = now
+                                    lastEmitNanos = now
+                                }
+                            }
+                        }
+                    }
+                    val frostTarget = if (
+                        weatherState.ambientPlan.effectsActive &&
+                        weatherState.ambientPlan.frostBorderActive &&
+                        !ambientPolicy.suspendLoop
+                    ) 1f else 0f
+                    val ambientFrostState = animateFloatAsState(
+                        targetValue = frostTarget,
+                        animationSpec = tween(durationMillis = 950),
+                        label = "globalFrostFormation"
+                    )
+
+                    CompositionLocalProvider(
+                        LocalAmbientPlan provides weatherState.ambientPlan,
+                        LocalAmbientSprites provides ambientSprites,
+                        LocalAmbientScreenPolicy provides ambientPolicy,
+                        LocalAmbientPulse provides 0.5f,
+                        LocalAmbientTimeState provides ambientTimeSecState,
+                        LocalAmbientFrostState provides ambientFrostState
+                    ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
 
                     // Interceptação global de saída (BackHandler antes do NavHost: telas internas/pilha fazem pop primeiro;
                     // ao atingir a raiz em qualquer tela, abre o popup de confirmação de saída do aplicativo).
@@ -915,29 +1084,12 @@ class MainActivity : ComponentActivity() {
                     }
 
                     // --- GLOBAL ATMOSPHERIC EFFECTS OVERLAY (Motor Ambiental Centralizado) ---
-                    // Suspenso em Splash, Login, Perfis, carregamento da Home, PIN/Parental, diálogos sensíveis e players fullscreen.
-                    val weatherState by WeatherManager.uiState.collectAsState()
-                    val isWeatherOverlayPaused = currentRoute == Screen.Splash.route ||
-                        currentRoute == Screen.Login.route ||
-                        currentRoute == Screen.Profiles.route ||
-                        (currentRoute == Screen.Home.route && isHomeLoadingState) ||
-                        currentRoute == Screen.SettingsParental.route ||
-                        globalExpirationDialogOpen ||
-                        showExitConfirmDialog ||
-                        showWeatherPopup ||
-                        showInternetPopup ||
-                        currentRoute.startsWith("player/") ||
-                        currentRoute.startsWith("player?") ||
-                        currentRoute.startsWith("youtube/") ||
-                        currentRoute.startsWith("fullscreen_player/") ||
-                        (currentRoute == Screen.LiveTV.route &&
-                            (tvViewMode == com.mplayer.pro.features.tv.LiveTvViewMode.WATCHING ||
-                                tvViewMode == com.mplayer.pro.features.tv.LiveTvViewMode.MAXX_DASHBOARD))
-
                     AtmosphericOverlay(
                         plan = weatherState.ambientPlan,
-                        isPaused = isWeatherOverlayPaused,
-                        modifier = Modifier.zIndex(6f)
+                        policy = ambientPolicy,
+                        modifier = Modifier.zIndex(6f),
+                        sprites = ambientSprites,
+                        pulse = 0.5f
                     )
 
                     // --- TOP NAVIGATION (Floating on Z-Index) ---
@@ -1195,6 +1347,8 @@ if ((currentRoute in topNavRoutes || isTvHomePreview) && !hideTopNavForMedia) {
                                                         .padding(top = 36.dp, end = 40.dp)
                                                         .zIndex(99999f)
                                                 )
+                                                }
+                                                }
                                             }
                                         }
     }
@@ -1425,6 +1579,11 @@ private fun ExitAppDialog(
     }
 
     override fun onDestroy() {
+        debugNavigateAction = null
+        debugAmbientReceiver?.let { receiver ->
+            runCatching { unregisterReceiver(receiver) }
+            debugAmbientReceiver = null
+        }
         super.onDestroy()
         
         // Parar monitoramento de comandos (DESATIVADO p/ validação)
@@ -1436,6 +1595,24 @@ private fun ExitAppDialog(
         }
 
         stopPanelPresence(markOffline = true)
+    }
+
+    private fun hasFullscreenMediaView(root: android.view.View, decorW: Int, decorH: Int): Boolean {
+        if (!root.isShown) return false
+        val isPlayerWidget = root is androidx.media3.ui.PlayerView ||
+            root is android.widget.VideoView ||
+            root is android.view.SurfaceView ||
+            root is android.view.TextureView ||
+            root.javaClass.name.contains("PlayerView")
+        if (isPlayerWidget && root.width >= (decorW * 0.85f) && root.height >= (decorH * 0.85f)) {
+            return true
+        }
+        if (root is android.view.ViewGroup) {
+            for (i in 0 until root.childCount) {
+                if (hasFullscreenMediaView(root.getChildAt(i), decorW, decorH)) return true
+            }
+        }
+        return false
     }
 
 }

@@ -3,6 +3,7 @@ package com.mplayer.pro.features.tv
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import java.text.SimpleDateFormat
@@ -71,7 +72,15 @@ import okhttp3.OkHttpClient
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.mplayer.pro.core.branding.LocalDynamicColors
+import com.mplayer.pro.features.tv.components.CategoryEnterResult
+import com.mplayer.pro.features.tv.components.DashboardBackAction
+import com.mplayer.pro.features.tv.components.DashboardPane
+import com.mplayer.pro.features.tv.components.ExpandableCategorySidebar
+import com.mplayer.pro.features.tv.components.LiveTvCategoryLayoutPolicy
 import com.mplayer.pro.features.tv.components.TvPinDialog
+import com.mplayer.pro.features.tv.components.isSidebarExpandedFor
+import com.mplayer.pro.features.tv.components.resolveCategoryEnterTransition
+import com.mplayer.pro.features.tv.components.resolveDashboardBackAction
 import com.mplayer.pro.core.navigation.Screen
 import com.mplayer.pro.MaxxApplication
 import org.kodein.di.instance
@@ -111,6 +120,8 @@ fun MaxxDashboard(
     var lastInteraction by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var selectedVariantIndex by remember { mutableStateOf(0) }
     var channelNumberInput by remember { mutableStateOf("") }
+    var dashboardPane by remember { mutableStateOf(DashboardPane.CATEGORIES) }
+    var dashboardBackRequestTick by remember { mutableIntStateOf(0) }
     val focusRequester = remember { FocusRequester() }
     val osdFocusRequester = remember { FocusRequester() }
 
@@ -244,6 +255,7 @@ fun MaxxDashboard(
     BackHandler {
         when {
             viewMode == LiveTvViewMode.WATCHING -> {
+                dashboardPane = DashboardPane.CATEGORIES
                 viewModel.setViewMode(LiveTvViewMode.MAXX_DASHBOARD)
                 showOsd = false
             }
@@ -251,8 +263,24 @@ fun MaxxDashboard(
                 // HOME PREVIEW: BACK navega para a Home (Screen.Home), SEM double-back
                 onBack()
             }
+            viewMode == LiveTvViewMode.MAXX_DASHBOARD -> {
+                when (val backAction = resolveDashboardBackAction(dashboardPane)) {
+                    is DashboardBackAction.MoveToPane -> {
+                        SoundManager.playFocus()
+                        dashboardPane = backAction.targetPane
+                        dashboardBackRequestTick++
+                    }
+                    DashboardBackAction.TriggerExitConfirmation -> {
+                        // Coluna 1 (CATEGORIES): preserva double-back para saida
+                        if (showReturnConfirmation) {
+                            onBack()
+                        } else {
+                            viewModel.triggerReturnConfirmation()
+                        }
+                    }
+                }
+            }
             else -> {
-                // MAXX_DASHBOARD (e outros): mantém double-back para saída do app
                 if (showReturnConfirmation) {
                     onBack()
                 } else {
@@ -330,6 +358,7 @@ fun MaxxDashboard(
                                 } else false
                             }
                             KeyEvent.KEYCODE_MENU -> {
+                                dashboardPane = DashboardPane.CATEGORIES
                                 viewModel.setViewMode(LiveTvViewMode.MAXX_DASHBOARD)
                                 true
                             }
@@ -440,15 +469,15 @@ fun MaxxDashboard(
                 categories = categories,
                 selectedCategoryId = selectedCategoryId,
                 channels = filteredChannels,
-                soccerGames = soccerGames,
-                soccerTeamLogos = soccerTeamLogos,
                 dashboardGames = dashboardGames,
                 dashboardGamesCategoryId = dashboardGamesCategoryId,
-                soccerTeamLogosByName = soccerTeamLogosByName,
                 focusedChannel = focusedChannelGroup,
                 activeChannel = activeChannelGroup,
                 epgList = epgList,
                 isAdultUnlocked = isAdultUnlocked,
+                dashboardPane = dashboardPane,
+                backFocusRequestTick = dashboardBackRequestTick,
+                onPaneChange = { targetPane -> dashboardPane = targetPane },
                 onRequestAdultAccess = { 
                     pendingAdultCategory = it
                     showPinDialog = true 
@@ -459,9 +488,6 @@ fun MaxxDashboard(
                     viewModel.playChannel(channel)
                     viewModel.setViewMode(LiveTvViewMode.WATCHING)
                     showOsd = true
-                },
-                onSoccerSelect = { game ->
-                    onNavigate(Screen.SportsFootballMatch.createRoute(game.id.toString()))
                 },
                 onPlayPastProgram = { epg ->
                     focusedChannelGroup?.let { channel ->
@@ -976,54 +1002,36 @@ fun MaxxDashboardOverlay(
     categories: List<SmartCategory>,
     selectedCategoryId: String,
     channels: List<ChannelGroup>,
-    soccerGames: List<com.mplayer.pro.network.api.SoccerGame> = emptyList(),
-    soccerTeamLogos: Map<Int, String> = emptyMap(),
     // [R12·FIX_5] Estado derivado pronto (produzido no LiveTvViewModel fora da
     // composição, Dispatchers.Default) — substitui os remember{} removidos.
     dashboardGames: List<DashboardGameEntry> = emptyList(),
     dashboardGamesCategoryId: String = "",
-    soccerTeamLogosByName: Map<String, String> = emptyMap(),
     focusedChannel: ChannelGroup?,
     activeChannel: ChannelGroup? = null,
     epgList: List<com.mplayer.pro.network.api.EpgListing>,
     isAdultUnlocked: Boolean,
+    dashboardPane: DashboardPane = DashboardPane.CATEGORIES,
+    backFocusRequestTick: Int = 0,
+    onPaneChange: (DashboardPane) -> Unit = {},
     onRequestAdultAccess: (String) -> Unit,
     onCategorySelect: (String) -> Unit,
     onChannelFocus: (ChannelGroup) -> Unit,
     onChannelSelect: (ChannelGroup) -> Unit,
-    onSoccerSelect: (com.mplayer.pro.network.api.SoccerGame) -> Unit = {},
     onPlayPastProgram: (com.mplayer.pro.network.api.EpgListing) -> Unit = {}
 ) {
-    // FocusRequesters para navegar entre as 3 colunas
+    // FocusRequesters e estados persistentes para navegar entre as 3 colunas sem perda de foco/scroll
+    val categoryListState = rememberLazyListState()
+    val channelListState = rememberLazyListState()
+    val gameListState = rememberLazyListState()
     val categoryListRequester = remember { FocusRequester() }
     val channelListRequester = remember { FocusRequester() }
     val gameListRequester = remember { FocusRequester() }
     val epgListRequester = remember { FocusRequester() }
+    val epgWatchButtonRequester = remember { FocusRequester() }
     val gameDetailsRequester = remember { FocusRequester() }
-    val scope = rememberCoroutineScope()
-    // [R12·FIX_3] Foco determinístico entre colunas: os handlers de tecla NÃO usam mais
-    // scope.launch{delay(1)+requestFocus} (sincronização temporal contra estrutura em
-    // mudança — H7). Emitem um COMANDO (contador) e o LaunchedEffect processa o comando
-    // fora do ciclo do evento, tentando requestFocus com retry curto até o alvo estar
-    // anexado — sem delay arbitrário no handler.
-    var focusCommand by remember { mutableStateOf<Pair<Int, FocusRequester>?>(null) }
-    var focusTick by remember { mutableStateOf(0) }
-    LaunchedEffect(focusCommand) {
-        val cmd = focusCommand ?: return@LaunchedEffect
-        val (tick, requester) = cmd
-        if (tick > 0) {
-            R12Trace.log("FOCUS_REQUEST_EXEC_START", "tick=$tick")
-            withFrameNanos { }
-            val res = runCatching { requester.requestFocus() }
-            R12Trace.log("FOCUS_REQUEST_EXEC_RESULT", "tick=$tick success=${res.isSuccess} error=${res.exceptionOrNull()?.message}")
-            focusCommand = null
-        }
-    }
-    fun requestColumnFocus(requester: FocusRequester) {
-        focusTick++
-        R12Trace.log("FOCUS_REQUEST_SCHEDULED", "tick=$focusTick")
-        focusCommand = focusTick to requester
-    }
+    val categoryItemRequesters = remember { mutableMapOf<String, FocusRequester>() }
+    val channelItemRequesters = remember { mutableMapOf<String, FocusRequester>() }
+    val gameItemRequesters = remember { mutableMapOf<String, FocusRequester>() }
     val dashboardColors = LocalDynamicColors.current
     val accentColor = dashboardColors.accent
     val focusColor = dashboardColors.focus
@@ -1046,12 +1054,13 @@ fun MaxxDashboardOverlay(
     }
 
     var prevIsGames by remember { mutableStateOf<Boolean?>(null) }
-    if (prevIsGames != isGamesRendered) {
+    LaunchedEffect(isGamesRendered, selectedCategoryId, gamesSnapshotReady, selectedCategory?.label) {
+        if (prevIsGames == isGamesRendered) return@LaunchedEffect
         R12Trace.log("BRANCH_CHANGE", "fromIsGames=$prevIsGames toIsGames=$isGamesRendered selectedCatId=$selectedCategoryId gamesSnapshotReady=$gamesSnapshotReady catLabel=${selectedCategory?.label}")
         prevIsGames = isGamesRendered
     }
 
-    R12Trace.log("OVERLAY_RECOMPOSE", "selectedCatId=$selectedCategoryId isGamesRequested=$isGamesDashboard isGamesRendered=$isGamesRendered gamesSnapshotReady=$gamesSnapshotReady channelsCount=${channels.size} gamesCount=${dashboardGames.size}")
+    R12Trace.log("OVERLAY_RECOMPOSE", "selectedCatId=$selectedCategoryId pane=$dashboardPane isGamesRequested=$isGamesDashboard isGamesRendered=$isGamesRendered gamesSnapshotReady=$gamesSnapshotReady channelsCount=${channels.size} gamesCount=${dashboardGames.size}")
     val primaryFocusedChannel = focusedChannel
     val isActiveChannel = activeChannel?.baseName == primaryFocusedChannel?.baseName &&
         activeChannel?.categoryId == primaryFocusedChannel?.categoryId
@@ -1060,11 +1069,6 @@ fun MaxxDashboardOverlay(
     // Os remember{} que recomputavam ~109 entradas na main thread a cada troca
     // de categoria foram removidos — a UI apenas renderiza estado derivado.
     var focusedGameChannelKey by remember { mutableStateOf<String?>(channels.firstOrNull()?.let { "${it.categoryId}::${it.baseName}" }) }
-    var dashboardPane by remember {
-        mutableStateOf(
-            if (primaryFocusedChannel != null || activeChannel != null) DashboardPane.CHANNELS else DashboardPane.CATEGORIES
-        )
-    }
     val now = System.currentTimeMillis() / 1000
     val normalizedPrograms = remember(epgList) {
             epgList.map { epg ->
@@ -1091,6 +1095,142 @@ fun MaxxDashboardOverlay(
         ?: normalizedPrograms.firstOrNull { it.start > now }
         ?: normalizedPrograms.getOrNull(1)
 
+    // [R12·FIX_3 + Sidebar Universal] Foco deterministico por alvo logico:
+    // Usa withFrameNanos (zero delay fixo) e restaura exatamente o item ativo da coluna alvo,
+    // preservando scroll e categoria selecionada durante expansao/recolhimento do menu.
+    var focusTargetCommand by remember { mutableStateOf<Pair<Int, DashboardFocusTarget>?>(null) }
+    var focusTick by remember { mutableIntStateOf(0) }
+    fun requestFocusTarget(target: DashboardFocusTarget) {
+        focusTick++
+        R12Trace.log("FOCUS_REQUEST_SCHEDULED", "tick=$focusTick target=$target cat=$selectedCategoryId")
+        focusTargetCommand = focusTick to target
+    }
+
+    LaunchedEffect(focusTargetCommand) {
+        val cmd = focusTargetCommand ?: return@LaunchedEffect
+        val (tick, target) = cmd
+        if (tick > 0) {
+            R12Trace.log("FOCUS_REQUEST_EXEC_START", "tick=$tick target=$target")
+            var focused = false
+            when (target) {
+                DashboardFocusTarget.CATEGORY_SELECTED -> {
+                    val selectedIdx = categories.indexOfFirst { it.id == selectedCategoryId }
+                    if (selectedIdx >= 0 && categoryItemRequesters[selectedCategoryId] == null) {
+                        runCatching { categoryListState.scrollToItem(selectedIdx) }
+                    }
+                    var attempt = 0
+                    while (attempt < 6 && !focused) {
+                        withFrameNanos { }
+                        val itemReq = categoryItemRequesters[selectedCategoryId]
+                        focused = if (itemReq != null) {
+                            runCatching { itemReq.requestFocus() }.isSuccess
+                        } else if (attempt >= 3) {
+                            runCatching { categoryListRequester.requestFocus() }.isSuccess
+                        } else {
+                            false
+                        }
+                        attempt++
+                    }
+                }
+                DashboardFocusTarget.CONTENT_ACTIVE -> {
+                    if (isGamesRendered) {
+                        val targetKey = focusedGameChannelKey
+                            ?: dashboardGames.firstOrNull()?.channel?.let { "${it.categoryId}::${it.baseName}" }
+                        if (targetKey != null && gameItemRequesters[targetKey] == null) {
+                            val idx = dashboardGames.indexOfFirst { "${it.channel.categoryId}::${it.channel.baseName}" == targetKey }
+                            if (idx >= 0) runCatching { gameListState.scrollToItem(idx) }
+                        }
+                        var attempt = 0
+                        while (attempt < 6 && !focused) {
+                            withFrameNanos { }
+                            val itemReq = targetKey?.let { gameItemRequesters[it] }
+                            focused = if (itemReq != null) {
+                                runCatching { itemReq.requestFocus() }.isSuccess
+                            } else if (attempt >= 2) {
+                                runCatching { gameListRequester.requestFocus() }.isSuccess
+                            } else {
+                                false
+                            }
+                            attempt++
+                        }
+                    } else {
+                        val targetKey = primaryFocusedChannel?.let { "${it.categoryId}::${it.baseName}" }
+                            ?: channels.firstOrNull()?.let { "${it.categoryId}::${it.baseName}" }
+                        if (targetKey != null && channelItemRequesters[targetKey] == null) {
+                            val idx = channels.indexOfFirst { "${it.categoryId}::${it.baseName}" == targetKey }
+                            if (idx >= 0) runCatching { channelListState.scrollToItem(idx) }
+                        }
+                        var attempt = 0
+                        while (attempt < 6 && !focused) {
+                            withFrameNanos { }
+                            val itemReq = targetKey?.let { channelItemRequesters[it] }
+                            focused = if (itemReq != null) {
+                                runCatching { itemReq.requestFocus() }.isSuccess
+                            } else if (attempt >= 2) {
+                                runCatching { channelListRequester.requestFocus() }.isSuccess
+                            } else {
+                                false
+                            }
+                            attempt++
+                        }
+                    }
+                }
+                DashboardFocusTarget.DETAILS_ACTIVE -> {
+                    var attempt = 0
+                    while (attempt < 6 && !focused) {
+                        withFrameNanos { }
+                        val primaryReq = when {
+                            isGamesRendered -> gameDetailsRequester
+                            normalizedPrograms.isNotEmpty() -> epgListRequester
+                            else -> epgWatchButtonRequester
+                        }
+                        focused = runCatching { primaryReq.requestFocus() }.isSuccess
+                        if (!focused && !isGamesRendered && attempt >= 2) {
+                            focused = runCatching { epgWatchButtonRequester.requestFocus() }.isSuccess
+                        }
+                        attempt++
+                    }
+                }
+            }
+            R12Trace.log("FOCUS_REQUEST_EXEC_RESULT", "tick=$tick target=$target success=$focused")
+            focusTargetCommand = null
+        }
+    }
+
+    // Foco inicial deterministico ao abrir o MaxxDashboardOverlay
+    LaunchedEffect(Unit) {
+        if (dashboardPane == DashboardPane.CATEGORIES) {
+            requestFocusTarget(DashboardFocusTarget.CATEGORY_SELECTED)
+        } else {
+            requestFocusTarget(DashboardFocusTarget.CONTENT_ACTIVE)
+        }
+    }
+
+    // Sincronizacao de foco quando BackHandler altera o dashboardPane (Col 3 -> Col 2 -> Col 1)
+    LaunchedEffect(backFocusRequestTick) {
+        if (backFocusRequestTick > 0) {
+            when (dashboardPane) {
+                DashboardPane.CATEGORIES -> requestFocusTarget(DashboardFocusTarget.CATEGORY_SELECTED)
+                DashboardPane.CHANNELS -> requestFocusTarget(DashboardFocusTarget.CONTENT_ACTIVE)
+                DashboardPane.EPG -> requestFocusTarget(DashboardFocusTarget.DETAILS_ACTIVE)
+            }
+        }
+    }
+
+    // Se o usuario entrou em JOGOS DO DIA enquanto o snapshot ainda estava concluindo, transfere o foco assim que GAMES_TREE montar
+    LaunchedEffect(isGamesRendered) {
+        if (isGamesRendered && dashboardPane == DashboardPane.CHANNELS) {
+            requestFocusTarget(DashboardFocusTarget.CONTENT_ACTIVE)
+        }
+    }
+
+    LaunchedEffect(dashboardPane, selectedCategoryId, isGamesRendered) {
+        R12Trace.log(
+            "SIDEBAR_PANE_CHANGE",
+            "pane=$dashboardPane expanded=${isSidebarExpandedFor(dashboardPane)} selectedCat=$selectedCategoryId isGames=$isGamesRendered"
+        )
+    }
+
     LaunchedEffect(isGamesDashboard, dashboardGames, primaryFocusedChannel) {
         if (isGamesDashboard) {
             R12Trace.log("EFFECT_GAMES_SYNC_START", "gamesCount=${dashboardGames.size} primaryFocused=${primaryFocusedChannel?.baseName}")
@@ -1113,9 +1253,19 @@ fun MaxxDashboardOverlay(
             ?: dashboardGames.firstOrNull()
     }
 
-        val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-        val baseColumnWidth = screenWidth / 3
-        val detailsColumnWidth = screenWidth - (baseColumnWidth * 2)
+    val sidebarExpanded = isSidebarExpandedFor(dashboardPane)
+    val sidebarProgress by animateFloatAsState(
+        targetValue = if (sidebarExpanded) 1f else 0f,
+        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+        label = "liveTvSidebarProgress"
+    )
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val columnWidths = LiveTvCategoryLayoutPolicy.calculateColumnWidths(
+        screenWidth = screenWidth,
+        isGamesMode = isGamesRendered,
+        activePane = dashboardPane,
+        sidebarProgress = sidebarProgress
+    )
 
         Box(
             modifier = Modifier
@@ -1123,230 +1273,113 @@ fun MaxxDashboardOverlay(
                 .background(Color.Black.copy(alpha = 0.62f))
         ) {
             Row(modifier = Modifier.fillMaxSize()) {
-            // COLUNA 1: Categorias
-            Column(
-                modifier = Modifier
-                    .width(baseColumnWidth)
-                    .fillMaxHeight()
-                    .background(categoriesColumnBackground)
-                    .drawBehind {
-                    val strokeWidth = 1.dp.toPx()
-                    drawLine(
-                        color = White.copy(alpha = 0.045f),
-                        start = Offset(size.width, 0f),
-                        end = Offset(size.width, size.height),
-                        strokeWidth = strokeWidth
-                    )
+            // COLUNA 1: Barra lateral expansivel universal (todas as categorias atuais e futuras)
+            ExpandableCategorySidebar(
+                categories = categories,
+                selectedCategoryId = selectedCategoryId,
+                sidebarWidth = columnWidths.sidebarWidth,
+                sidebarProgress = sidebarProgress,
+                isInteractive = sidebarExpanded,
+                listState = categoryListState,
+                listRequester = categoryListRequester,
+                itemRequesters = categoryItemRequesters,
+                topBannerRes = topBannerRes,
+                backgroundColor = categoriesColumnBackground,
+                onCategoryFocused = { category ->
+                    onPaneChange(DashboardPane.CATEGORIES)
+                    if (category.id != selectedCategoryId) {
+                        onCategorySelect(category.id)
+                    }
+                },
+                onCategoryEnter = { category ->
+                    val isTargetGames = category.id == "eventos_dia" ||
+                        category.label.equals("JOGOS DO DIA", ignoreCase = true)
+                    val isCurrentSelected = selectedCategoryId == category.id
+                    val hasContent = when {
+                        !isCurrentSelected -> true
+                        isTargetGames -> if (gamesSnapshotReady) dashboardGames.isNotEmpty() else true
+                        else -> channels.isNotEmpty()
+                    }
+                    when (
+                        resolveCategoryEnterTransition(
+                            categoryId = category.id,
+                            isAdult = category.isAdult,
+                            isAdultUnlocked = isAdultUnlocked,
+                            hasContent = hasContent
+                        )
+                    ) {
+                        CategoryEnterResult.OPEN_ADULT_PIN -> {
+                            onRequestAdultAccess(category.id)
+                        }
+                        CategoryEnterResult.STAY_IN_CATEGORIES_EMPTY -> {
+                            R12Trace.log("CATEGORY_ENTER_EMPTY_GUARD", "id=${category.id}")
+                        }
+                        CategoryEnterResult.OPEN_SEARCH,
+                        CategoryEnterResult.ENTER_CONTENT -> {
+                            if (!isCurrentSelected) {
+                                onCategorySelect(category.id)
+                            }
+                            if (hasContent) {
+                                onPaneChange(DashboardPane.CHANNELS)
+                                requestFocusTarget(DashboardFocusTarget.CONTENT_ACTIVE)
+                            }
+                        }
+                    }
                 }
-        ) {
-            Image(
-                painter = painterResource(topBannerRes),
-                contentDescription = "Futebol ao vivo",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp, 12.dp, 12.dp, 6.dp)
-                    .height(92.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .border(1.dp, White.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
             )
 
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .focusRequester(categoryListRequester),
-                contentPadding = PaddingValues(vertical = 6.dp)
-            ) {
-                items(
-                    items = categories,
-                    key = { category -> category.id }
-                ) { category ->
-                    // [R12·FIX_3] A seleção por FOCO não executa mais sincronamente
-                    // dentro do callback de foco: o callback dispara um estado
-                    // "pendingFocusCategory" e o LaunchedEffect abaixo processa a
-                    // seleção fora do ciclo do evento de foco. Isso elimina as
-                    // 3 escritas (selectedCategoryId + dashboardGames recompute +
-                    // troca de população da LazyColumn) dentro do MESMO frame em
-                    // que o nó focado anterior sai da composição — janela exata do
-                    // Stack.pop index=-1.
-                    var pendingFocusCategory by remember { mutableStateOf<String?>(null) }
-                    LaunchedEffect(pendingFocusCategory) {
-                        val id = pendingFocusCategory
-                        if (id != null) {
-                            R12Trace.log("PENDING_CATEGORY_EXEC_START", "id=$id")
-                            withFrameNanos { }
-                            onCategorySelect(id)
-                            R12Trace.log("PENDING_CATEGORY_EXEC_DONE", "id=$id")
-                            pendingFocusCategory = null
-                            R12Trace.log("PENDING_CATEGORY_CLEARED", "previousId=$id")
-                        }
-                    }
-                    MaxxCategoryItem(
-                        category = category,
-                        isSelected = selectedCategoryId == category.id,
-                        onFocus = {
-                            R12Trace.log("CATEGORY_ON_FOCUS", "id=${category.id} label=${category.label}")
-                            dashboardPane = DashboardPane.CATEGORIES
-                            pendingFocusCategory = category.id
-                            R12Trace.log("PENDING_CATEGORY_SET", "id=${category.id}")
-                        },
-                        onSelectEnter = { 
-                            if (category.isAdult && !isAdultUnlocked) {
-                                onRequestAdultAccess(category.id)
-                            } else {
-                                dashboardPane = DashboardPane.CHANNELS
-                                val targetRequester = if (isGamesDashboard) gameListRequester else channelListRequester
-                                requestColumnFocus(targetRequester)
-                            }
-                        }
-                    )
-                }
+        // COLUNA 2: Canais / Jogos (desloca-se e expande suavemente quando a barra recolhe)
+        MaxxDashboardContentColumn(
+            width = columnWidths.contentWidth,
+            backgroundColor = channelsColumnBackground,
+            accentColor = accentColor,
+            isGamesRendered = isGamesRendered,
+            dashboardGames = dashboardGames,
+            channels = channels,
+            focusedGameEntry = focusedGameEntry,
+            focusedChannel = focusedChannel,
+            gameListState = gameListState,
+            channelListState = channelListState,
+            gameListRequester = gameListRequester,
+            channelListRequester = channelListRequester,
+            gameItemRequesters = gameItemRequesters,
+            channelItemRequesters = channelItemRequesters,
+            onGameFocused = { entry ->
+                focusedGameChannelKey = "${entry.channel.categoryId}::${entry.channel.baseName}"
+                onChannelFocus(entry.channel)
+                onPaneChange(DashboardPane.CHANNELS)
+            },
+            onGameSelected = { entry ->
+                focusedGameChannelKey = "${entry.channel.categoryId}::${entry.channel.baseName}"
+                onChannelSelect(entry.channel)
+            },
+            onGameOpenDetails = { entry ->
+                focusedGameChannelKey = "${entry.channel.categoryId}::${entry.channel.baseName}"
+                onChannelFocus(entry.channel)
+                onPaneChange(DashboardPane.EPG)
+                requestFocusTarget(DashboardFocusTarget.DETAILS_ACTIVE)
+            },
+            onChannelFocused = { channel ->
+                onPaneChange(DashboardPane.CHANNELS)
+                onChannelFocus(channel)
+            },
+            onChannelSelected = { channel ->
+                onPaneChange(DashboardPane.CHANNELS)
+                onChannelSelect(channel)
+            },
+            onChannelOpenEpg = {
+                onPaneChange(DashboardPane.EPG)
+                requestFocusTarget(DashboardFocusTarget.DETAILS_ACTIVE)
+            },
+            onBackToCategories = {
+                onPaneChange(DashboardPane.CATEGORIES)
+                requestFocusTarget(DashboardFocusTarget.CATEGORY_SELECTED)
             }
-
-        }
-
-        // COLUNA 2: Canais
-        Column(
-                modifier = Modifier
-                    .width(baseColumnWidth)
-                    .fillMaxHeight()
-                    .background(channelsColumnBackground)
-                    .drawBehind {
-                    val strokeWidth = 1.dp.toPx()
-                    drawLine(
-                        color = White.copy(alpha = 0.045f),
-                        start = Offset(size.width, 0f),
-                        end = Offset(size.width, size.height),
-                        strokeWidth = strokeWidth
-                    )
-                }
-        ) {
-            Spacer(modifier = Modifier.height(12.dp))
-            // [R12·FIX_7] Desacoplamento estrutural em DUAS LazyColumns irmãs:
-            // A alternância de conteúdo (if/else) DENTRO do corpo de uma única LazyColumn
-            // re-especializava os slots entre MaxxSoccerGameItem e MaxxChannelItem,
-            // corrompendo a pilha do ComposerImpl (Stack.pop index=-1).
-            // Agora cada branch possui sua própria LazyColumn estável e independente,
-            // com focusRequester próprio e ciclo de vida isolado.
-            if (isGamesDashboard) {
-                R12Trace.log("CENTRAL_TREE", "tree=GAMES_TREE gamesCount=${dashboardGames.size}")
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .focusRequester(gameListRequester),
-                    contentPadding = PaddingValues(8.dp)
-                ) {
-                    R12Trace.log("BRANCH_CENTRAL_GAMES", "count=${dashboardGames.size}")
-                    if (dashboardGames.isEmpty()) {
-                        item(key = "games-empty") {
-                            R12Trace.log("COMPOSE_ITEM_GAMES_EMPTY")
-                            MaxxSoccerGameEmptyItem(
-                                onBack = {
-                                    requestColumnFocus(categoryListRequester)
-                                }
-                            )
-                        }
-                    } else {
-                        itemsIndexed(
-                            items = dashboardGames,
-                            key = { _, entry -> "games-${entry.channel.categoryId}-${entry.channel.number}-${entry.channel.baseName}" }
-                        ) { index, entry ->
-                            var pendingGameFocus by remember { mutableStateOf<DashboardGameEntry?>(null) }
-                            LaunchedEffect(pendingGameFocus) {
-                                val targetEntry = pendingGameFocus
-                                if (targetEntry != null) {
-                                    R12Trace.log("PENDING_GAME_FOCUS_EXEC_START", "channel=${targetEntry.channel.baseName}")
-                                    withFrameNanos { }
-                                    focusedGameChannelKey = "${targetEntry.channel.categoryId}::${targetEntry.channel.baseName}"
-                                    onChannelFocus(targetEntry.channel)
-                                    dashboardPane = DashboardPane.CHANNELS
-                                    pendingGameFocus = null
-                                    R12Trace.log("PENDING_GAME_FOCUS_CLEARED", "channel=${targetEntry.channel.baseName}")
-                                }
-                            }
-                            R12Trace.log("COMPOSE_GAME_ITEM", "index=$index channel=${entry.channel.baseName}")
-                            MaxxSoccerGameItem(
-                                game = entry.info,
-                                isSelected = focusedGameEntry?.channel?.baseName == entry.channel.baseName &&
-                                    focusedGameEntry.channel.categoryId == entry.channel.categoryId,
-                                onFocus = {
-                                    R12Trace.log("GAME_ITEM_ON_FOCUS", "channel=${entry.channel.baseName}")
-                                    pendingGameFocus = entry
-                                },
-                                onSelect = {
-                                    focusedGameChannelKey = "${entry.channel.categoryId}::${entry.channel.baseName}"
-                                    onChannelSelect(entry.channel)
-                                },
-                                onBack = {
-                                    requestColumnFocus(categoryListRequester)
-                                },
-                                onNext = {
-                                    focusedGameChannelKey = "${entry.channel.categoryId}::${entry.channel.baseName}"
-                                    onChannelFocus(entry.channel)
-                                    dashboardPane = DashboardPane.EPG
-                                    requestColumnFocus(gameDetailsRequester)
-                                }
-                            )
-                            if (index == dashboardGames.lastIndex) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                            }
-                        }
-                    }
-                }
-            } else {
-                R12Trace.log("CENTRAL_TREE", "tree=CHANNELS_TREE channelsCount=${channels.size}")
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .focusRequester(channelListRequester),
-                    contentPadding = PaddingValues(8.dp)
-                ) {
-                    R12Trace.log("BRANCH_CENTRAL_CHANNELS", "count=${channels.size}")
-                    itemsIndexed(
-                        items = channels,
-                        key = { _, channel -> "ch-${channel.categoryId}-${channel.number}-${channel.baseName}" }
-                    ) { index, channel ->
-                        // --- HEADER SEPARATOR DO DASHBOARD ---
-                        if (channel.groupHeader != null && (index == 0 || channel.groupHeader != channels[index - 1].groupHeader)) {
-                            Text(
-                                text = channel.groupHeader!!,
-                                color = accentColor,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier.padding(start = 12.dp, top = 16.dp, bottom = 4.dp)
-                            )
-                        }
-                        
-                        MaxxChannelItem(
-                            channel = channel,
-                            isSelected = focusedChannel?.baseName == channel.baseName,
-                            onFocus = {
-                                R12Trace.log("CHANNEL_ITEM_ON_FOCUS", "channel=${channel.baseName}")
-                                dashboardPane = DashboardPane.CHANNELS
-                                onChannelFocus(channel)
-                            },
-                            onSelect = {
-                                dashboardPane = DashboardPane.CHANNELS
-                                onChannelSelect(channel)
-                            },
-                            onBack = {
-                                requestColumnFocus(categoryListRequester)
-                            },
-                            onNext = {
-                                dashboardPane = DashboardPane.EPG
-                                requestColumnFocus(epgListRequester)
-                            }
-                        )
-                    }
-                }
-            }
-
-            DashboardFooterBar()
-        }
+        )
 
         Box(
             modifier = Modifier
-                .width(detailsColumnWidth)
+                .width(columnWidths.detailsWidth)
                 .fillMaxHeight()
         ) {
             // [R12·FIX_4] Coluna 3: os dois ramos abaixo são árvores incompatíveis
@@ -1368,8 +1401,8 @@ fun MaxxDashboardOverlay(
                     } == true,
                     focusRequester = gameDetailsRequester,
                     onBack = {
-                        dashboardPane = DashboardPane.CHANNELS
-                        requestColumnFocus(gameListRequester)
+                        onPaneChange(DashboardPane.CHANNELS)
+                        requestFocusTarget(DashboardFocusTarget.CONTENT_ACTIVE)
                     },
                     onSelect = { entry -> onChannelSelect(entry.channel) }
                 )
@@ -1377,290 +1410,476 @@ fun MaxxDashboardOverlay(
             } else if (dashboardPane == DashboardPane.EPG) {
                 R12Trace.log("BRANCH_RIGHT_EPG", "primaryFocusedChannel=${primaryFocusedChannel?.baseName}")
                 key("col3-epg") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(detailsColumnBackground)
-                        .padding(horizontal = 18.dp, vertical = 14.dp)
-                ) {
-                    if (primaryFocusedChannel != null) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            AsyncImage(
-                                model = primaryFocusedChannel.logo,
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(top = 8.dp)
-                                    .size(width = 220.dp, height = 150.dp)
-                                    .graphicsLayer { alpha = 0.08f },
-                                contentScale = ContentScale.Fit
-                            )
-
-                            Column(modifier = Modifier.fillMaxSize()) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(126.dp)
-                                            .clip(RoundedCornerShape(18.dp))
-                                            .border(
-                                                1.dp,
-                                                accentColor.copy(alpha = 0.72f),
-                                                RoundedCornerShape(18.dp)
-                                            )
-                                            .background(
-                                                Brush.radialGradient(
-                                                    colors = listOf(
-                                                        accentColor.copy(alpha = 0.20f),
-                                                        detailsColumnBackground
-                                                    ),
-                                                    radius = 220f
-                                                )
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        AsyncImage(
-                                            model = primaryFocusedChannel.logo,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(102.dp),
-                                            contentScale = ContentScale.Fit
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopStart)
-                                                .padding(8.dp)
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(Color(0xFFFF2B2B))
-                                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                        ) {
-                                            Text(
-                                                text = primaryFocusedChannel.variants.firstOrNull()?.name?.uppercase()?.take(4)
-                                                    ?: "FHD",
-                                                color = Color.White,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Black
-                                            )
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.width(18.dp))
-
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Spacer(modifier = Modifier.height(12.dp))
-                                        Text(
-                                            text = primaryFocusedChannel.baseName,
-                                            color = White,
-                                            fontSize = 28.sp,
-                                            fontWeight = FontWeight.Black,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Text(
-                                            text = "${primaryFocusedChannel.number} | ${primaryFocusedChannel.categoryName.ifBlank { primaryFocusedChannel.groupHeader ?: "CANAL AO VIVO" }} | ${primaryFocusedChannel.variants.size.coerceAtLeast(1)} FONTE${if (primaryFocusedChannel.variants.size == 1) "" else "S"}",
-                                            color = accentColor,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(
-                                            text = "Qualidade: ${primaryFocusedChannel.variants.firstOrNull()?.name?.uppercase()?.takeIf { it.isNotBlank() } ?: "FHD"} • ${primaryFocusedChannel.variants.size.coerceAtLeast(1)} fontes",
-                                            color = textColor.copy(alpha = 0.62f),
-                                            fontSize = 13.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(16.dp))
-
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    ChannelDetailActionButton(
-                                        label = "FAVORITAR",
-                                        icon = Icons.Default.Star,
-                                        modifier = Modifier.weight(1f),
-                                        onClick = { SoundManager.playClick() }
-                                    )
-                                    ChannelDetailActionButton(
-                                        label = "GUIA EPG",
-                                        icon = Icons.Default.List,
-                                        modifier = Modifier.weight(1f),
-                                        onClick = { SoundManager.playClick() }
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.height(16.dp))
-
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .border(1.dp, White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
-                                        .background(Color.Black.copy(alpha = 0.24f))
-                                        .padding(14.dp)
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "NO AR AGORA",
-                                            color = accentColor,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Black
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(
-                                            text = currentProgram?.title ?: "Informações indisponíveis",
-                                            color = White,
-                                            fontSize = 20.sp,
-                                            fontWeight = FontWeight.Black,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Text(
-                                            text = currentProgram?.let { "${formatDashboardTime(it.start)} - ${formatDashboardTime(it.stop)}" } ?: "Sem horário informado",
-                                            color = White.copy(alpha = 0.72f),
-                                            fontSize = 13.sp
-                                        )
-                                        if (currentProgram?.isLive == true) {
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth(0.78f)
-                                                    .height(8.dp)
-                                                    .clip(RoundedCornerShape(99.dp))
-                                                    .background(White.copy(alpha = 0.10f))
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth((currentProgram.progress.coerceIn(1, 100) / 100f))
-                                                        .fillMaxHeight()
-                                                        .clip(RoundedCornerShape(99.dp))
-                                                        .background(accentColor)
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    VerticalDivider(
-                                        modifier = Modifier.padding(horizontal = 14.dp),
-                                        color = White.copy(alpha = 0.08f)
-                                    )
-
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "PRÓXIMO",
-                                            color = accentColor,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Black
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(
-                                            text = nextProgram?.title ?: "Sem próximo programa",
-                                            color = White,
-                                            fontSize = 20.sp,
-                                            fontWeight = FontWeight.Black,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Text(
-                                            text = nextProgram?.let { "${formatDashboardTime(it.start)} - ${formatDashboardTime(it.stop)}" } ?: "Aguardando EPG",
-                                            color = White.copy(alpha = 0.72f),
-                                            fontSize = 13.sp
-                                        )
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(14.dp))
-
-                                Text(
-                                    text = "PROGRAMAÇÃO DE HOJE",
-                                    color = accentColor,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Black
-                                )
-
-                                Spacer(modifier = Modifier.height(10.dp))
-
-                                LazyColumn(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .focusRequester(epgListRequester),
-                                    contentPadding = PaddingValues(bottom = 10.dp)
-                                ) {
-                                    if (normalizedPrograms.isEmpty()) {
-                                        item {
-                                            Text(
-                                                text = "Sem informações de programação",
-                                                color = White.copy(alpha = 0.35f),
-                                                fontSize = 14.sp,
-                                                modifier = Modifier.padding(top = 24.dp)
-                                            )
-                                        }
-                                    } else {
-                                        items(
-                                            items = normalizedPrograms,
-                                            key = { program -> program.raw.id ?: "${program.start}-${program.title}" }
-                                        ) { program ->
-                                            MaxxEpgItem(
-                                                epg = program.raw,
-                                                onSelect = { onPlayPastProgram(program.raw) },
-                                                onBack = {
-                                                    dashboardPane = DashboardPane.CHANNELS
-                                                    requestColumnFocus(channelListRequester)
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = "Atualizado agora há pouco",
-                                        color = White.copy(alpha = 0.35f),
-                                        fontSize = 10.sp
-                                    )
-                                    Text(
-                                        text = "Selecione ← para voltar aos canais",
-                                        color = White.copy(alpha = 0.35f),
-                                        fontSize = 10.sp
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.height(12.dp))
-
-                                ChannelWatchButton(
-                                    isActive = isActiveChannel,
-                                    onClick = { onChannelSelect(primaryFocusedChannel) }
-                                )
-                            }
+                    MaxxDashboardEpgColumn(
+                        primaryFocusedChannel = primaryFocusedChannel,
+                        isActiveChannel = isActiveChannel,
+                        normalizedPrograms = normalizedPrograms,
+                        currentProgram = currentProgram,
+                        nextProgram = nextProgram,
+                        detailsColumnBackground = detailsColumnBackground,
+                        accentColor = accentColor,
+                        textColor = textColor,
+                        epgListRequester = epgListRequester,
+                        epgWatchButtonRequester = epgWatchButtonRequester,
+                        onPlayPastProgram = onPlayPastProgram,
+                        onWatchChannel = onChannelSelect,
+                        onBackToChannels = {
+                            onPaneChange(DashboardPane.CHANNELS)
+                            requestFocusTarget(DashboardFocusTarget.CONTENT_ACTIVE)
                         }
-                    } else {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Selecione um canal",
-                                color = White.copy(alpha = 0.35f),
-                                fontSize = 14.sp
-                            )
-                        }
-                    }
-                }
+                    )
                 }
             }
         }
     }
 }
+}
+
+@Composable
+private fun MaxxDashboardContentColumn(
+    width: androidx.compose.ui.unit.Dp,
+    backgroundColor: Color,
+    accentColor: Color,
+    isGamesRendered: Boolean,
+    dashboardGames: List<DashboardGameEntry>,
+    channels: List<ChannelGroup>,
+    focusedGameEntry: DashboardGameEntry?,
+    focusedChannel: ChannelGroup?,
+    gameListState: androidx.compose.foundation.lazy.LazyListState,
+    channelListState: androidx.compose.foundation.lazy.LazyListState,
+    gameListRequester: FocusRequester,
+    channelListRequester: FocusRequester,
+    gameItemRequesters: MutableMap<String, FocusRequester>,
+    channelItemRequesters: MutableMap<String, FocusRequester>,
+    onGameFocused: (DashboardGameEntry) -> Unit,
+    onGameSelected: (DashboardGameEntry) -> Unit,
+    onGameOpenDetails: (DashboardGameEntry) -> Unit,
+    onChannelFocused: (ChannelGroup) -> Unit,
+    onChannelSelected: (ChannelGroup) -> Unit,
+    onChannelOpenEpg: () -> Unit,
+    onBackToCategories: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .width(width)
+            .fillMaxHeight()
+            .background(backgroundColor)
+            .drawBehind {
+                val strokeWidth = 1.dp.toPx()
+                drawLine(
+                    color = White.copy(alpha = 0.045f),
+                    start = Offset(size.width, 0f),
+                    end = Offset(size.width, size.height),
+                    strokeWidth = strokeWidth
+                )
+            }
+    ) {
+        Spacer(modifier = Modifier.height(12.dp))
+        // [R12·FIX_7] Duas LazyColumns irmas preservadas para isolar slots entre GAMES_TREE e CHANNELS_TREE
+        if (isGamesRendered) {
+            R12Trace.log("CENTRAL_TREE", "tree=GAMES_TREE gamesCount=${dashboardGames.size}")
+            LazyColumn(
+                state = gameListState,
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(gameListRequester),
+                contentPadding = PaddingValues(8.dp)
+            ) {
+                R12Trace.log("BRANCH_CENTRAL_GAMES", "count=${dashboardGames.size}")
+                if (dashboardGames.isEmpty()) {
+                    item(key = "games-empty") {
+                        R12Trace.log("COMPOSE_ITEM_GAMES_EMPTY")
+                        MaxxSoccerGameEmptyItem(onBack = onBackToCategories)
+                    }
+                } else {
+                    itemsIndexed(
+                        items = dashboardGames,
+                        key = { _, entry -> "games-${entry.channel.categoryId}-${entry.channel.number}-${entry.channel.baseName}" }
+                    ) { index, entry ->
+                        val gameKey = "${entry.channel.categoryId}::${entry.channel.baseName}"
+                        val gameItemRequester = remember { FocusRequester() }
+                        SideEffect {
+                            gameItemRequesters[gameKey] = gameItemRequester
+                        }
+                        DisposableEffect(gameKey) {
+                            onDispose { gameItemRequesters.remove(gameKey) }
+                        }
+                        var pendingGameFocus by remember { mutableStateOf<DashboardGameEntry?>(null) }
+                        LaunchedEffect(pendingGameFocus) {
+                            val targetEntry = pendingGameFocus
+                            if (targetEntry != null) {
+                                R12Trace.log("PENDING_GAME_FOCUS_EXEC_START", "channel=${targetEntry.channel.baseName}")
+                                withFrameNanos { }
+                                onGameFocused(targetEntry)
+                                pendingGameFocus = null
+                                R12Trace.log("PENDING_GAME_FOCUS_CLEARED", "channel=${targetEntry.channel.baseName}")
+                            }
+                        }
+                        R12Trace.log("COMPOSE_GAME_ITEM", "index=$index channel=${entry.channel.baseName}")
+                        MaxxSoccerGameItem(
+                            game = entry.info,
+                            isSelected = focusedGameEntry?.channel?.baseName == entry.channel.baseName &&
+                                focusedGameEntry.channel.categoryId == entry.channel.categoryId,
+                            itemFocusRequester = gameItemRequester,
+                            onFocus = {
+                                R12Trace.log("GAME_ITEM_ON_FOCUS", "channel=${entry.channel.baseName}")
+                                pendingGameFocus = entry
+                            },
+                            onSelect = { onGameSelected(entry) },
+                            onBack = onBackToCategories,
+                            onNext = { onGameOpenDetails(entry) }
+                        )
+                        if (index == dashboardGames.lastIndex) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                        }
+                    }
+                }
+            }
+        } else {
+            R12Trace.log("CENTRAL_TREE", "tree=CHANNELS_TREE channelsCount=${channels.size}")
+            LazyColumn(
+                state = channelListState,
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(channelListRequester),
+                contentPadding = PaddingValues(8.dp)
+            ) {
+                R12Trace.log("BRANCH_CENTRAL_CHANNELS", "count=${channels.size}")
+                itemsIndexed(
+                    items = channels,
+                    key = { _, channel -> "ch-${channel.categoryId}-${channel.number}-${channel.baseName}" }
+                ) { index, channel ->
+                    val channelKey = "${channel.categoryId}::${channel.baseName}"
+                    val channelItemRequester = remember { FocusRequester() }
+                    SideEffect {
+                        channelItemRequesters[channelKey] = channelItemRequester
+                    }
+                    DisposableEffect(channelKey) {
+                        onDispose { channelItemRequesters.remove(channelKey) }
+                    }
+                    if (channel.groupHeader != null && (index == 0 || channel.groupHeader != channels[index - 1].groupHeader)) {
+                        Text(
+                            text = channel.groupHeader!!,
+                            color = accentColor,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(start = 12.dp, top = 16.dp, bottom = 4.dp)
+                        )
+                    }
+                    MaxxChannelItem(
+                        channel = channel,
+                        isSelected = focusedChannel?.baseName == channel.baseName,
+                        itemFocusRequester = channelItemRequester,
+                        onFocus = {
+                            R12Trace.log("CHANNEL_ITEM_ON_FOCUS", "channel=${channel.baseName}")
+                            onChannelFocused(channel)
+                        },
+                        onSelect = { onChannelSelected(channel) },
+                        onBack = onBackToCategories,
+                        onNext = onChannelOpenEpg
+                    )
+                }
+            }
+        }
+
+        DashboardFooterBar()
+    }
+}
+
+@Composable
+private fun MaxxDashboardEpgColumn(
+    primaryFocusedChannel: ChannelGroup?,
+    isActiveChannel: Boolean,
+    normalizedPrograms: List<DashboardEpgItem>,
+    currentProgram: DashboardEpgItem?,
+    nextProgram: DashboardEpgItem?,
+    detailsColumnBackground: Color,
+    accentColor: Color,
+    textColor: Color,
+    epgListRequester: FocusRequester,
+    epgWatchButtonRequester: FocusRequester,
+    onPlayPastProgram: (com.mplayer.pro.network.api.EpgListing) -> Unit,
+    onWatchChannel: (ChannelGroup) -> Unit,
+    onBackToChannels: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(detailsColumnBackground)
+            .padding(horizontal = 18.dp, vertical = 14.dp)
+    ) {
+        if (primaryFocusedChannel != null) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                AsyncImage(
+                    model = primaryFocusedChannel.logo,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 8.dp)
+                        .size(width = 220.dp, height = 150.dp)
+                        .graphicsLayer { alpha = 0.08f },
+                    contentScale = ContentScale.Fit
+                )
+
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(126.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .border(
+                                    1.dp,
+                                    accentColor.copy(alpha = 0.72f),
+                                    RoundedCornerShape(18.dp)
+                                )
+                                .background(
+                                    Brush.radialGradient(
+                                        colors = listOf(
+                                            accentColor.copy(alpha = 0.20f),
+                                            detailsColumnBackground
+                                        ),
+                                        radius = 220f
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AsyncImage(
+                                model = primaryFocusedChannel.logo,
+                                contentDescription = null,
+                                modifier = Modifier.size(102.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(8.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0xFFFF2B2B))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = primaryFocusedChannel.variants.firstOrNull()?.name?.uppercase()?.take(4)
+                                        ?: "FHD",
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(18.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = primaryFocusedChannel.baseName,
+                                color = White,
+                                fontSize = 28.sp,
+                                fontWeight = FontWeight.Black,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "${primaryFocusedChannel.number} | ${primaryFocusedChannel.categoryName.ifBlank { primaryFocusedChannel.groupHeader ?: "CANAL AO VIVO" }} | ${primaryFocusedChannel.variants.size.coerceAtLeast(1)} FONTE${if (primaryFocusedChannel.variants.size == 1) "" else "S"}",
+                                color = accentColor,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Qualidade: ${primaryFocusedChannel.variants.firstOrNull()?.name?.uppercase()?.takeIf { it.isNotBlank() } ?: "FHD"} • ${primaryFocusedChannel.variants.size.coerceAtLeast(1)} fontes",
+                                color = textColor.copy(alpha = 0.62f),
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ChannelDetailActionButton(
+                            label = "FAVORITAR",
+                            icon = Icons.Default.Star,
+                            modifier = Modifier.weight(1f),
+                            onClick = { SoundManager.playClick() }
+                        )
+                        ChannelDetailActionButton(
+                            label = "GUIA EPG",
+                            icon = Icons.Default.List,
+                            modifier = Modifier.weight(1f),
+                            onClick = { SoundManager.playClick() }
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(1.dp, White.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                            .background(Color.Black.copy(alpha = 0.24f))
+                            .padding(14.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "NO AR AGORA",
+                                color = accentColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = currentProgram?.title ?: "Informações indisponíveis",
+                                color = White,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Black,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = currentProgram?.let { "${formatDashboardTime(it.start)} - ${formatDashboardTime(it.stop)}" } ?: "Sem horário informado",
+                                color = White.copy(alpha = 0.72f),
+                                fontSize = 13.sp
+                            )
+                            if (currentProgram?.isLive == true) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.78f)
+                                        .height(8.dp)
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .background(White.copy(alpha = 0.10f))
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth((currentProgram.progress.coerceIn(1, 100) / 100f))
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(99.dp))
+                                            .background(accentColor)
+                                    )
+                                }
+                            }
+                        }
+
+                        VerticalDivider(
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                            color = White.copy(alpha = 0.08f)
+                        )
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "PRÓXIMO",
+                                color = accentColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = nextProgram?.title ?: "Sem próximo programa",
+                                color = White,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Black,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = nextProgram?.let { "${formatDashboardTime(it.start)} - ${formatDashboardTime(it.stop)}" } ?: "Aguardando EPG",
+                                color = White.copy(alpha = 0.72f),
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Text(
+                        text = "PROGRAMAÇÃO DE HOJE",
+                        color = accentColor,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Black
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(epgListRequester),
+                        contentPadding = PaddingValues(bottom = 10.dp)
+                    ) {
+                        if (normalizedPrograms.isEmpty()) {
+                            item {
+                                Text(
+                                    text = "Sem informações de programação",
+                                    color = White.copy(alpha = 0.35f),
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.padding(top = 24.dp)
+                                )
+                            }
+                        } else {
+                            items(
+                                items = normalizedPrograms,
+                                key = { program -> program.raw.id ?: "${program.start}-${program.title}" }
+                            ) { program ->
+                                MaxxEpgItem(
+                                    epg = program.raw,
+                                    onSelect = { onPlayPastProgram(program.raw) },
+                                    onBack = onBackToChannels
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Atualizado agora há pouco",
+                            color = White.copy(alpha = 0.35f),
+                            fontSize = 10.sp
+                        )
+                        Text(
+                            text = "Selecione ← para voltar aos canais",
+                            color = White.copy(alpha = 0.35f),
+                            fontSize = 10.sp
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    ChannelWatchButton(
+                        isActive = isActiveChannel,
+                        focusRequester = epgWatchButtonRequester,
+                        onBack = onBackToChannels,
+                        onClick = { onWatchChannel(primaryFocusedChannel) }
+                    )
+                }
+            }
+        } else {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Selecione um canal",
+                    color = White.copy(alpha = 0.35f),
+                    fontSize = 14.sp
+                )
+            }
+        }
+    }
 }
 
 private data class DashboardEpgItem(
@@ -1674,10 +1893,10 @@ private data class DashboardEpgItem(
     val progress: Int
 )
 
-private enum class DashboardPane {
-    CATEGORIES,
-    CHANNELS,
-    EPG
+private enum class DashboardFocusTarget {
+    CATEGORY_SELECTED,
+    CONTENT_ACTIVE,
+    DETAILS_ACTIVE
 }
 
 private fun getDashboardEpgStartTimestamp(epg: com.mplayer.pro.network.api.EpgListing): Long {
@@ -1802,6 +2021,8 @@ fun ChannelDetailActionButton(
 @Composable
 fun ChannelWatchButton(
     isActive: Boolean,
+    focusRequester: FocusRequester? = null,
+    onBack: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
@@ -1823,10 +2044,20 @@ fun ChannelWatchButton(
                 if (isFocused || isActive) focusColor else White.copy(alpha = 0.08f),
                 RoundedCornerShape(8.dp)
             )
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged { state ->
                 if (state.isFocused && !wasFocused) SoundManager.playFocus()
                 isFocused = state.isFocused
                 wasFocused = state.isFocused
+            }
+            .onKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && onBack != null) {
+                    SoundManager.playFocus()
+                    onBack()
+                    true
+                } else {
+                    false
+                }
             }
             .focusable()
             .clickable {
@@ -2009,7 +2240,15 @@ fun MaxxCategoryItem(category: SmartCategory, isSelected: Boolean, onFocus: () -
 }
 
 @Composable
-fun MaxxChannelItem(channel: ChannelGroup, isSelected: Boolean, onFocus: () -> Unit, onSelect: () -> Unit, onBack: () -> Unit, onNext: () -> Unit) {
+fun MaxxChannelItem(
+    channel: ChannelGroup,
+    isSelected: Boolean,
+    itemFocusRequester: FocusRequester? = null,
+    onFocus: () -> Unit,
+    onSelect: () -> Unit,
+    onBack: () -> Unit,
+    onNext: () -> Unit
+) {
     var isFocused by remember { mutableStateOf(false) }
     var wasFocused by remember { mutableStateOf(false) }
     val isActive = isSelected
@@ -2053,6 +2292,7 @@ fun MaxxChannelItem(channel: ChannelGroup, isSelected: Boolean, onFocus: () -> U
                 if (isFocused) focusColor else if (isSelected) Color.White.copy(alpha = 0.06f) else Color.Transparent,
                 RoundedCornerShape(if (isFocused) 4.dp else 8.dp)
             )
+            .then(if (itemFocusRequester != null) Modifier.focusRequester(itemFocusRequester) else Modifier)
             .onFocusChanged { state ->
                 if (state.isFocused && !wasFocused) SoundManager.playFocus()
                 isFocused = state.isFocused
@@ -2365,6 +2605,7 @@ fun QualityPillItem(text: String, isSelected: Boolean, onClick: () -> Unit) {
 private fun MaxxSoccerGameItem(
     game: DashboardGameInfo,
     isSelected: Boolean,
+    itemFocusRequester: FocusRequester? = null,
     onFocus: () -> Unit,
     onSelect: () -> Unit,
     onBack: () -> Unit,
@@ -2418,6 +2659,7 @@ private fun MaxxSoccerGameItem(
                 if (isFocused) focusColor else if (isSelected) accentColor.copy(alpha = 0.35f) else White.copy(alpha = 0.08f),
                 RoundedCornerShape(8.dp)
             )
+            .then(if (itemFocusRequester != null) Modifier.focusRequester(itemFocusRequester) else Modifier)
             .onFocusChanged { state: FocusState ->
                 if (state.isFocused && !wasFocused) SoundManager.playFocus()
                 isFocused = state.isFocused
@@ -2620,11 +2862,7 @@ private fun MaxxSoccerGameDetailsColumn(
                     fontSize = 14.sp
                 )
             }
-            return@Box
-        }
-
-        val game = entry.info
-        if (game.isScheduledPlaceholder) {
+        } else if (entry.info.isScheduledPlaceholder) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -2665,10 +2903,9 @@ private fun MaxxSoccerGameDetailsColumn(
                     textAlign = TextAlign.Center
                 )
             }
-            return@Box
-        }
-
-        Column(modifier = Modifier.fillMaxSize()) {
+        } else {
+            val game = entry.info
+            Column(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2867,6 +3104,7 @@ private fun MaxxSoccerGameDetailsColumn(
                     onClick = { onSelect(entry) }
                 )
             }
+        }
         }
     }
 }

@@ -37,7 +37,8 @@ object SmartCategoryProvider {
             label = "JOGOS DO DIA",
             alias = "Eventos",
             iconRes = com.mplayer.pro.R.drawable.ic_sports,
-            keywords = listOf("jogos do", "jogo do", "evento em breve", "partidas de hoje", "gols da rodada", "eventos ao vivo", "pay-per-view", "campeonato", "paulistão", "cariocão", "⚽", "〽️", "premiere", "ppv", "mosaico", "x-sports", "conmebol", "libertadores", "copa do brasil", "brasileirão", "brasileirao", "champions", "uefa", "liga", "jogos de hoje", "futebol ao vivo")
+            keywords = listOf("jogos do", "jogo do", "evento em breve", "partidas de hoje", "gols da rodada", "eventos ao vivo", "pay-per-view", "campeonato", "paulistão", "cariocão", "⚽", "〽️", "premiere", "ppv", "x-sports", "conmebol", "libertadores", "copa do brasil", "brasileirão", "brasileirao", "champions", "uefa", "jogos de hoje", "futebol ao vivo", "sportv", "espn", "band sports", "tnt sports", "cazé", "caze", "canal goat", "nosso futebol", "dazn"),
+            excludeKeywords = listOf("fazenda", "bbb", "big brother", "novela", "apple tv", "disney", "netflix", "globoplay", "cine ", "filme", "série", "serie", "infantil", "kids", "adulto", "+18", "xxx")
         ),
 
         // Mapeia pastas que permitem assistir novamente a programação (Catchup/Playback)

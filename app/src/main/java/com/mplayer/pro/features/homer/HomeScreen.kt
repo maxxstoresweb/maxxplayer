@@ -428,6 +428,11 @@ fun HomeScreen(
             backdropUrl = safeBackdropUrl
         )
 
+        // Camada ambiental e cenográfica de fundo (acima do backdrop, estritamente ABAIXO de Hero e LazyColumn/pôsteres)
+        com.mplayer.pro.weather.AmbientBackdropOverlay(
+            modifier = Modifier.fillMaxSize()
+        )
+
         // FILHO 2: Hero absoluto — igual Web .heroSection (top:0; height:49vh; z-index:25).
         Box(
             modifier = Modifier

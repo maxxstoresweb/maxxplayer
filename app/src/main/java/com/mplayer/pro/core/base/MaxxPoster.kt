@@ -1,7 +1,22 @@
 package com.mplayer.pro.core.base
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import com.mplayer.pro.weather.AmbientSpriteSet
+import com.mplayer.pro.weather.LocalAmbientFrostState
+import com.mplayer.pro.weather.LocalAmbientPlan
+import com.mplayer.pro.weather.LocalAmbientPulse
+import com.mplayer.pro.weather.LocalAmbientSprites
+import com.mplayer.pro.weather.LocalAmbientTimeState
+import com.mplayer.pro.weather.ambientCardIdleDecoration
+import com.mplayer.pro.weather.ambientPosterDecoration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,8 +45,48 @@ fun MaxxPoster(
     onFocus: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
+    var isFocused by remember { mutableStateOf(false) }
+    val ambientPlan = LocalAmbientPlan.current
+    val ambientFocusAlpha by animateFloatAsState(
+        targetValue = if (isFocused) 1f else 0f,
+        animationSpec = tween(durationMillis = if (ambientPlan.frostBorderActive) 420 else 220),
+        label = "basePosterAmbientFocus"
+    )
+    val ambientSprites = if (ambientFocusAlpha > 0.01f && ambientPlan.effectsActive) {
+        LocalAmbientSprites.current
+    } else {
+        AmbientSpriteSet.EMPTY
+    }
+    val ambientPulse = LocalAmbientPulse.current
+    val ambientTimeState = LocalAmbientTimeState.current
+    val ambientFrostState = LocalAmbientFrostState.current
+
     MaxxCard(
-        modifier = modifier,
+        modifier = modifier
+            .onFocusChanged { isFocused = it.hasFocus }
+            .then(
+                if (ambientFocusAlpha > 0.01f) {
+                    Modifier.ambientPosterDecoration(
+                        plan = ambientPlan,
+                        isFocused = isFocused,
+                        cornerRadiusDp = 12f,
+                        focusProgress = ambientFocusAlpha,
+                        sprites = ambientSprites,
+                        pulse = ambientPulse,
+                        timeState = ambientTimeState,
+                        frostState = ambientFrostState
+                    )
+                } else if (ambientPlan.effectsActive) {
+                    Modifier.ambientCardIdleDecoration(
+                        plan = ambientPlan,
+                        cornerRadiusDp = 12f,
+                        timeState = ambientTimeState,
+                        frostState = ambientFrostState
+                    )
+                } else {
+                    Modifier
+                }
+            ),
         width = Dimens.PosterWidth,
         height = Dimens.PosterHeight,
         onClick = onClick,

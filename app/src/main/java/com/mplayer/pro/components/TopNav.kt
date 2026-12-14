@@ -30,10 +30,16 @@ import com.mplayer.pro.features.network.NetworkStatusVectorIcon
 import com.mplayer.pro.features.weather.WeatherVectorIcon
 import com.mplayer.pro.network.connectivity.NetworkMonitorManager
 import com.mplayer.pro.weather.AtmosphericCondition
+import com.mplayer.pro.weather.LocalAmbientFrostState
+import com.mplayer.pro.weather.LocalAmbientPulse
+import com.mplayer.pro.weather.LocalAmbientScreenPolicy
+import com.mplayer.pro.weather.LocalAmbientSprites
+import com.mplayer.pro.weather.LocalAmbientTimeState
 import com.mplayer.pro.weather.WeatherManager
 import com.mplayer.pro.weather.ambientLogoDecoration
 import com.mplayer.pro.weather.ambientTopNavCapsuleDecoration
 import com.mplayer.pro.weather.ambientTopNavDecoration
+import com.mplayer.pro.weather.ambientUtilityCapsuleDecoration
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material3.Icon
@@ -267,7 +273,22 @@ fun TopNav(
                         )
                     }
 
-                    Box(modifier = Modifier.ambientLogoDecoration(weatherState.ambientPlan)) {
+                    val ambientSprites = LocalAmbientSprites.current
+                    val ambientPolicy = LocalAmbientScreenPolicy.current
+                    val ambientPulse = LocalAmbientPulse.current
+                    val ambientTimeState = LocalAmbientTimeState.current
+                    val ambientFrostState = LocalAmbientFrostState.current
+
+                    Box(
+                        modifier = Modifier.ambientLogoDecoration(
+                            plan = weatherState.ambientPlan,
+                            sprites = ambientSprites,
+                            pulse = ambientPulse,
+                            alphaScale = ambientPolicy.surfaceAccentAlpha,
+                            timeState = ambientTimeState,
+                            frostState = ambientFrostState
+                        )
+                    ) {
                         LogoWithGlow(
                             logoPath = activeLogoPath,
                             appName = activeAppName,
@@ -280,11 +301,18 @@ fun TopNav(
                     Row(
                         // Cápsula EXTERNA que envolve todos os botões (fiel ao Web .items + menuBoxStyle):
                         // borderRadius 30dp, padding 25x5dp, bg branco 0.05, borda branco 0.1, blur(10)
-                        // Decorações ambientais V3 aderidas diretamente ao contorno da cápsula arredondada.
+                        // Decorações ambientais V5 aderidas diretamente ao contorno da cápsula arredondada.
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
-                            .ambientTopNavCapsuleDecoration(weatherState.ambientPlan)
+                            .ambientTopNavCapsuleDecoration(
+                                plan = weatherState.ambientPlan,
+                                sprites = ambientSprites,
+                                pulse = ambientPulse,
+                                alphaScale = ambientPolicy.surfaceAccentAlpha,
+                                timeState = ambientTimeState,
+                                frostState = ambientFrostState
+                            )
                             .clip(RoundedCornerShape(30.dp))
                             .background(Color.White.copy(alpha = 0.05f))
                             .border(width = 1.dp, color = Color.White.copy(alpha = 0.1f), shape = RoundedCornerShape(30.dp))
@@ -304,9 +332,27 @@ fun TopNav(
                 }
             }
 
+            val utilitySprites = LocalAmbientSprites.current
+            val utilityPolicy = LocalAmbientScreenPolicy.current
+            val utilityPulse = LocalAmbientPulse.current
+            val utilityTimeState = LocalAmbientTimeState.current
+            val utilityFrostState = LocalAmbientFrostState.current
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .ambientUtilityCapsuleDecoration(
+                        plan = weatherState.ambientPlan,
+                        sprites = utilitySprites,
+                        pulse = utilityPulse,
+                        alphaScale = utilityPolicy.surfaceAccentAlpha,
+                        timeState = utilityTimeState,
+                        frostState = utilityFrostState
+                    )
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(Color.White.copy(alpha = 0.05f))
+                    .border(width = 1.dp, color = Color.White.copy(alpha = 0.10f), shape = RoundedCornerShape(30.dp))
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
             ) {
                 val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
                 var currentTime by remember { mutableStateOf(timeFormat.format(Date())) }

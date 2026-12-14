@@ -8,6 +8,8 @@ import com.mplayer.pro.network.api.CloudinaryUploader
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.mplayer.pro.network.retrofit.RetrofitClient
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -121,6 +123,14 @@ class SportsRepository {
         }
     }
 
+    // Cache compartilhado (Home + Live TV) com TTL de 5 minutos e single-flight
+    private val footballDataCacheMutex = Mutex()
+    @Volatile
+    private var cachedFootballDataGames: List<HomeSoccerGameItem> = emptyList()
+    @Volatile
+    private var cachedFootballDataTimestampMs: Long = 0L
+    private val footballDataCacheTtlMs = 5 * 60 * 1000L
+
     // Football-Data.org API (Oficial - Jogos do Dia - Paridade com MAXX PLAYER-WEB)
     private val footballDataApi: FootballDataApiService by lazy {
         Retrofit.Builder()
@@ -129,6 +139,46 @@ class SportsRepository {
             .addConverterFactory(GsonConverterFactory.create(GsonBuilder().setLenient().create()))
             .build()
             .create(FootballDataApiService::class.java)
+    }
+
+    /**
+     * Retorna os Jogos do Dia oficiais do Football-Data.org com expansao de janela
+     * quando vazio e cache em memoria compartilhado entre Home e Live TV (TTL 5 min).
+     */
+    suspend fun getTodayFootballDataMatchesWithFallback(
+        forceRefresh: Boolean = false
+    ): List<HomeSoccerGameItem> = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        if (!forceRefresh && cachedFootballDataGames.isNotEmpty() && (now - cachedFootballDataTimestampMs) < footballDataCacheTtlMs) {
+            return@withContext cachedFootballDataGames
+        }
+        footballDataCacheMutex.withLock {
+            val lockedNow = System.currentTimeMillis()
+            if (!forceRefresh && cachedFootballDataGames.isNotEmpty() && (lockedNow - cachedFootballDataTimestampMs) < footballDataCacheTtlMs) {
+                return@withLock cachedFootballDataGames
+            }
+
+            val cal = Calendar.getInstance()
+            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val todayStr = sdf.format(cal.time)
+            cal.add(Calendar.DAY_OF_YEAR, 1)
+            val tomorrowStr = sdf.format(cal.time)
+
+            var games = getFootballDataMatches(dateFrom = todayStr, dateTo = tomorrowStr)
+            if (games.isEmpty()) {
+                cal.add(Calendar.DAY_OF_YEAR, -2) // Ontem
+                val yesterdayStr = sdf.format(cal.time)
+                cal.add(Calendar.DAY_OF_YEAR, 4) // +3 dias a frente
+                val futureStr = sdf.format(cal.time)
+                games = getFootballDataMatches(dateFrom = yesterdayStr, dateTo = futureStr)
+            }
+
+            if (games.isNotEmpty()) {
+                cachedFootballDataGames = games
+                cachedFootballDataTimestampMs = System.currentTimeMillis()
+            }
+            games
+        }
     }
 
     /**

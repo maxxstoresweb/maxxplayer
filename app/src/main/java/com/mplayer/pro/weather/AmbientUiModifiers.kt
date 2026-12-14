@@ -1,5 +1,6 @@
 package com.mplayer.pro.weather
 
+import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -8,29 +9,71 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Modificadores Visuais V3 — Efeitos Integrados aos Contornos dos Componentes.
+ * Modificadores Visuais V4 — Arquitetura Híbrida de Superfície (Micro-Sprites WebP + Canvas Specular).
  *
  * Princípios:
- * - Cada efeito nasce da geometria real do componente (cápsula arredondada do TopNav,
- *   moldura da Logo MAXX e cantos arredondados dos pôsteres focados).
- * - Preserva integralmente a identidade laranja MAXX, leitura de textos e foco D-Pad.
- * - Zero bolinhas genéricas, zero faixas coladas em y=0, zero gorros cartunescos.
- * - 100% compatível com Android 7.1.2 (API 25) e TV Boxes de 1 GB de RAM.
+ * - Os efeitos nascem das bordas reais da cápsula TopNav, cápsula utilitária direita,
+ *   moldura 36dp da Logo MAXX e cantos arredondados dos cards/pôsteres focados.
+ * - Preserva 100% o laranja MAXX, textos e clareza em TVs 720p/1080p.
+ * - Política de composição limpa: clima governa geada/chuva/sol nas superfícies, enquanto datas
+ *   comemorativas acrescentam adornos de quina e micro-iluminação sem sobreposição excessiva.
+ * - Compatível com Android 5.0+ (API 21) e TV Boxes com Mali-400 / 1 GB de RAM.
  */
 
-// ── Primitivas Vetoriais Refinadas ──────────────────────────────────────────
+private fun DrawScope.drawSpriteFit(
+    bitmap: ImageBitmap?,
+    leftPx: Float,
+    topPx: Float,
+    widthPx: Float,
+    heightPx: Float,
+    alpha: Float,
+    flipX: Boolean = false,
+    flipY: Boolean = false
+) {
+    if (bitmap == null || alpha <= 0.01f || widthPx < 2f || heightPx < 2f) return
+    val a = alpha.coerceIn(0f, 1f)
+    val dstOffset = IntOffset(leftPx.roundToInt(), topPx.roundToInt())
+    val dstSize = IntSize(widthPx.roundToInt().coerceAtLeast(1), heightPx.roundToInt().coerceAtLeast(1))
+    val pivot = Offset(dstOffset.x + dstSize.width * 0.5f, dstOffset.y + dstSize.height * 0.5f)
+    if (flipX || flipY) {
+        scale(
+            scaleX = if (flipX) -1f else 1f,
+            scaleY = if (flipY) -1f else 1f,
+            pivot = pivot
+        ) {
+            drawImage(
+                image = bitmap,
+                dstOffset = dstOffset,
+                dstSize = dstSize,
+                alpha = a
+            )
+        }
+    } else {
+        drawImage(
+            image = bitmap,
+            dstOffset = dstOffset,
+            dstSize = dstSize,
+            alpha = a
+        )
+    }
+}
 
 private fun DrawScope.drawStar4Crisp(center: Offset, radius: Float, color: Color, haloAlpha: Float = 0.28f) {
     if (haloAlpha > 0f) {
@@ -57,67 +100,17 @@ private fun DrawScope.drawStar4Crisp(center: Offset, radius: Float, color: Color
     drawCircle(Color.White.copy(alpha = (color.alpha * 0.9f).coerceAtMost(0.95f)), radius = radius * 0.16f, center = center)
 }
 
-/**
- * Cristal dendrítico fino de 6 pontas com micro-ramificações (aspecto cristalino real).
- */
-private fun DrawScope.drawDendriticCrystal(center: Offset, radius: Float, color: Color) {
-    val mainStroke = (radius * 0.14f).coerceAtLeast(0.9f)
-    val barbStroke = (mainStroke * 0.72f).coerceAtLeast(0.7f)
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(Color(0xFFE1F5FE).copy(alpha = color.alpha * 0.35f), Color.Transparent),
-            center = center,
-            radius = radius * 1.65f
-        ),
-        radius = radius * 1.65f,
-        center = center
-    )
-    for (i in 0 until 6) {
-        val angle = i * (PI / 3.0)
-        val dx = cos(angle).toFloat()
-        val dy = sin(angle).toFloat()
-        val end = Offset(center.x + dx * radius, center.y + dy * radius)
-        drawLine(color, center, end, strokeWidth = mainStroke, cap = StrokeCap.Round)
-
-        // Micro-barbas cristalinas em 62% do braço
-        val mid = Offset(center.x + dx * radius * 0.60f, center.y + dy * radius * 0.60f)
-        val barbLen = radius * 0.30f
-        val leftAngle = angle + 0.65
-        val rightAngle = angle - 0.65
-        drawLine(
-            color.copy(alpha = color.alpha * 0.85f),
-            mid,
-            Offset(mid.x + cos(leftAngle).toFloat() * barbLen, mid.y + sin(leftAngle).toFloat() * barbLen),
-            strokeWidth = barbStroke,
-            cap = StrokeCap.Round
-        )
-        drawLine(
-            color.copy(alpha = color.alpha * 0.85f),
-            mid,
-            Offset(mid.x + cos(rightAngle).toFloat() * barbLen, mid.y + sin(rightAngle).toFloat() * barbLen),
-            strokeWidth = barbStroke,
-            cap = StrokeCap.Round
-        )
-    }
-    drawCircle(Color.White.copy(alpha = (color.alpha * 0.92f).coerceAtMost(0.95f)), radius = mainStroke * 0.95f, center = center)
-}
-
-/**
- * Gota d'água refratada translúcida (sombra de contato + menisco + brilho especular branco).
- */
 private fun DrawScope.drawRefractedDewDrop(center: Offset, radius: Float, alpha: Float) {
     val a = alpha.coerceIn(0f, 0.95f)
-    // Sombra suave sob a gota
     drawCircle(
-        color = Color(0xFF041422).copy(alpha = a * 0.42f),
+        color = Color(0xFF041422).copy(alpha = a * 0.40f),
         radius = radius * 1.08f,
-        center = Offset(center.x + radius * 0.12f, center.y + radius * 0.25f)
+        center = Offset(center.x + radius * 0.12f, center.y + radius * 0.24f)
     )
-    // Corpo translúcido da gota com gradiente de refração
     drawCircle(
         brush = Brush.radialGradient(
             colors = listOf(
-                Color(0xFFE1F5FE).copy(alpha = a * 0.26f),
+                Color(0xFFE1F5FE).copy(alpha = a * 0.25f),
                 Color(0xFF81D4FA).copy(alpha = a * 0.42f),
                 Color(0xFF29B6F6).copy(alpha = a * 0.62f)
             ),
@@ -127,68 +120,13 @@ private fun DrawScope.drawRefractedDewDrop(center: Offset, radius: Float, alpha:
         radius = radius,
         center = center
     )
-    // Contorno fino vítreo
-    drawCircle(
-        color = Color(0xFFE1F5FE).copy(alpha = a * 0.55f),
-        radius = radius,
-        center = center,
-        style = Stroke(width = (radius * 0.22f).coerceAtLeast(0.6f))
-    )
-    // Reflexo especular nítido no topo esquerdo
     drawCircle(
         color = Color.White.copy(alpha = (a * 0.92f).coerceAtMost(0.95f)),
-        radius = radius * 0.30f,
-        center = Offset(center.x - radius * 0.30f, center.y - radius * 0.32f)
+        radius = radius * 0.28f,
+        center = Offset(center.x - radius * 0.28f, center.y - radius * 0.30f)
     )
 }
 
-/**
- * Folha natural afilada com nervura central (Outono).
- */
-private fun DrawScope.drawNaturalLeaf(center: Offset, length: Float, width: Float, angleDeg: Float, color: Color) {
-    rotate(degrees = angleDeg, pivot = center) {
-        val halfL = length * 0.5f
-        val halfW = width * 0.5f
-        val path = Path().apply {
-            moveTo(center.x - halfL, center.y)
-            quadraticBezierTo(center.x - halfL * 0.15f, center.y - halfW, center.x + halfL, center.y)
-            quadraticBezierTo(center.x - halfL * 0.15f, center.y + halfW, center.x - halfL, center.y)
-            close()
-        }
-        drawPath(
-            path = path,
-            brush = Brush.linearGradient(
-                colors = listOf(color.copy(alpha = color.alpha * 0.95f), color.copy(alpha = color.alpha * 0.65f)),
-                start = Offset(center.x - halfL, center.y),
-                end = Offset(center.x + halfL, center.y)
-            )
-        )
-        // Nervura central delicada
-        drawLine(
-            color = Color(0xFFFFF3E0).copy(alpha = color.alpha * 0.48f),
-            start = Offset(center.x - halfL * 0.85f, center.y),
-            end = Offset(center.x + halfL * 0.72f, center.y),
-            strokeWidth = 0.8f,
-            cap = StrokeCap.Round
-        )
-    }
-}
-
-/**
- * Florzinha delicada de 5 pétalas para cantos (Primavera / Páscoa).
- */
-private fun DrawScope.drawMicroBlossom(center: Offset, radius: Float, petalColor: Color, coreColor: Color) {
-    for (i in 0 until 5) {
-        val a = i * (2.0 * PI / 5.0) - PI / 2.0
-        val pc = Offset(center.x + cos(a).toFloat() * radius * 0.56f, center.y + sin(a).toFloat() * radius * 0.56f)
-        drawCircle(color = petalColor, radius = radius * 0.42f, center = pc)
-    }
-    drawCircle(color = coreColor, radius = radius * 0.28f, center = center)
-}
-
-/**
- * Crosta orgânica de geada aderida ao contorno superior de um componente arredondado.
- */
 private fun DrawScope.drawOrganicFrostEdge(
     startX: Float,
     endX: Float,
@@ -224,9 +162,9 @@ private fun DrawScope.drawOrganicFrostEdge(
         path = frostPath,
         brush = Brush.verticalGradient(
             colors = listOf(
-                Color(0xFFF4FBFF).copy(alpha = (0.76f * alpha).coerceAtMost(0.88f)),
-                Color(0xFFB3E5FC).copy(alpha = (0.44f * alpha).coerceAtMost(0.62f)),
-                Color(0xFF4FC3F7).copy(alpha = (0.08f * alpha).coerceAtMost(0.18f))
+                Color(0xFFF4FBFF).copy(alpha = (0.68f * alpha).coerceAtMost(0.84f)),
+                Color(0xFFB3E5FC).copy(alpha = (0.36f * alpha).coerceAtMost(0.54f)),
+                Color(0xFF4FC3F7).copy(alpha = (0.06f * alpha).coerceAtMost(0.14f))
             ),
             startY = topY,
             endY = topY + maxDepthPx * 1.25f
@@ -234,24 +172,57 @@ private fun DrawScope.drawOrganicFrostEdge(
     )
 }
 
-/**
- * Ramagem discreta de pinheiro + detalhe dourado/rubi para cantos no Natal.
- */
-private fun DrawScope.drawChristmasCornerSprig(origin: Offset, flipX: Float, scalePx: Float, alpha: Float) {
-    val pine = Color(0xFF2E7D32).copy(alpha = (0.82f * alpha).coerceAtMost(0.92f))
-    val pineLight = Color(0xFF66BB6A).copy(alpha = (0.68f * alpha).coerceAtMost(0.80f))
-    val end1 = Offset(origin.x + flipX * scalePx * 1.25f, origin.y - scalePx * 0.15f)
-    val end2 = Offset(origin.x + flipX * scalePx * 0.95f, origin.y + scalePx * 0.55f)
-    val end3 = Offset(origin.x + flipX * scalePx * 0.45f, origin.y + scalePx * 0.85f)
-    drawLine(pine, origin, end1, strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
-    drawLine(pineLight, origin, end2, strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
-    drawLine(pine, origin, end3, strokeWidth = 1.3.dp.toPx(), cap = StrokeCap.Round)
-    // Micro-fruto rubi e pérola dourada no nó
-    drawCircle(Color(0xFFFFD54F).copy(alpha = (0.95f * alpha).coerceAtMost(0.98f)), radius = 2.1.dp.toPx(), center = origin)
-    drawCircle(Color(0xFFEF5350).copy(alpha = (0.90f * alpha).coerceAtMost(0.95f)), radius = 1.6.dp.toPx(), center = Offset(origin.x + flipX * 2.8.dp.toPx(), origin.y + 1.6.dp.toPx()))
+private fun DrawScope.drawCardSnowCap(
+    startX: Float,
+    endX: Float,
+    topY: Float,
+    depthPx: Float,
+    alpha: Float,
+    seed: Int,
+    warmGoldTint: Boolean = true
+) {
+    val span = endX - startX
+    if (span <= 8f || alpha <= 0.01f) return
+    val segments = ((span / 18f).toInt()).coerceIn(4, 14)
+    val step = span / segments
+    val snowPath = Path().apply {
+        moveTo(startX, topY + depthPx * 0.25f)
+        for (i in 1..segments) {
+            val x = startX + i * step
+            val wave = ((sin((i * 1.9 + seed).toDouble()) + 1.0) * 0.5).toFloat()
+            val arch = -depthPx * (0.25f + 0.35f * wave)
+            val ctrlX = x - step * 0.5f
+            quadraticBezierTo(ctrlX, topY + arch, x, topY + depthPx * 0.15f)
+        }
+        for (i in segments downTo 0) {
+            val x = startX + i * step
+            val wave = ((sin((i * 2.3 + seed + 1).toDouble()) + 1.0) * 0.5).toFloat()
+            val taper = sin((i.toFloat() / segments.toFloat()) * PI).toFloat().coerceIn(0.25f, 1f)
+            val drop = depthPx * (0.35f + 0.65f * wave) * taper
+            if (i == segments) {
+                lineTo(x, topY + drop * 0.35f)
+            } else {
+                val ctrlX = x + step * 0.5f
+                quadraticBezierTo(ctrlX, topY + drop * 1.15f, x, topY + drop * 0.6f)
+            }
+        }
+        close()
+    }
+    drawPath(
+        path = snowPath,
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = (0.90f * alpha).coerceAtMost(0.95f)),
+                (if (warmGoldTint) Color(0xFFFFF5E4) else Color(0xFFD9F3FF)).copy(alpha = (0.68f * alpha).coerceAtMost(0.78f)),
+                Color.Transparent
+            ),
+            startY = topY - depthPx * 0.4f,
+            endY = topY + depthPx * 1.15f
+        )
+    )
 }
 
-// ── 1. TopNav Externo (Apenas atmosfera de topo ultrassutil — ZERO faixa colada) ──
+// ── 1. TopNav Externo (Atmosfera difusa no topo) ─────────────────────────────
 
 fun Modifier.ambientTopNavDecoration(plan: AmbientVisualPlan): Modifier {
     if (!plan.effectsActive) return this
@@ -260,346 +231,380 @@ fun Modifier.ambientTopNavDecoration(plan: AmbientVisualPlan): Modifier {
         drawContent()
         val w = size.width
         val h = size.height
-        // Apenas uma iluminação atmosférica suave e difusa que integra o topo à paleta do clima
         val topTint: Color? = when {
-            plan.frostBorderActive -> Color(0xFF81D4FA).copy(alpha = (0.10f * mult).coerceAtMost(0.16f))
-            plan.rainDropsAccentActive -> Color(0xFF4FC3F7).copy(alpha = (0.09f * mult).coerceAtMost(0.14f))
-            plan.activeHoliday == CommemorativeEvent.CHRISTMAS -> Color(0xFFFFD54F).copy(alpha = (0.09f * mult).coerceAtMost(0.14f))
-            plan.activeHoliday == CommemorativeEvent.NEW_YEAR -> Color(0xFFE0E7FF).copy(alpha = (0.09f * mult).coerceAtMost(0.14f))
-            plan.activeHoliday == CommemorativeEvent.FESTA_JUNINA -> Color(0xFFFFAB40).copy(alpha = (0.08f * mult).coerceAtMost(0.13f))
-            plan.warmGlowAccentActive -> Color(0xFFFFCA28).copy(alpha = (0.08f * mult).coerceAtMost(0.13f))
-            plan.autumnLeavesAccentActive -> Color(0xFFFF8F00).copy(alpha = (0.08f * mult).coerceAtMost(0.13f))
-            plan.springPetalsAccentActive -> Color(0xFFF48FB1).copy(alpha = (0.08f * mult).coerceAtMost(0.13f))
+            plan.frostBorderActive -> Color(0xFF81D4FA).copy(alpha = (0.11f * mult).coerceAtMost(0.17f))
+            plan.rainDropsAccentActive -> Color(0xFF4FC3F7).copy(alpha = (0.10f * mult).coerceAtMost(0.15f))
+            plan.activeHoliday == CommemorativeEvent.CHRISTMAS -> Color(0xFFFFD54F).copy(alpha = (0.10f * mult).coerceAtMost(0.15f))
+            plan.activeHoliday == CommemorativeEvent.NEW_YEAR -> Color(0xFFE8EEF9).copy(alpha = (0.09f * mult).coerceAtMost(0.14f))
+            plan.activeHoliday == CommemorativeEvent.FESTA_JUNINA -> Color(0xFFFFAB40).copy(alpha = (0.09f * mult).coerceAtMost(0.14f))
+            plan.warmGlowAccentActive -> Color(0xFFFFCA28).copy(alpha = (0.09f * mult).coerceAtMost(0.14f))
+            plan.autumnLeavesAccentActive -> Color(0xFFFF8F00).copy(alpha = (0.09f * mult).coerceAtMost(0.14f))
+            plan.springPetalsAccentActive -> Color(0xFFF48FB1).copy(alpha = (0.09f * mult).coerceAtMost(0.14f))
             else -> null
         }
         if (topTint != null) {
             drawRect(
                 brush = Brush.verticalGradient(colors = listOf(topTint, Color.Transparent)),
                 topLeft = Offset.Zero,
-                size = Size(w, h * 0.42f)
+                size = Size(w, h * 0.45f)
             )
         }
     }
 }
 
-// ── 2. Cápsula do TopNav (Efeitos aderidos ao contorno RoundedCornerShape(30.dp)) ──
+/**
+ * Núcleo compartilhado para renderizar superfícies climáticas + comemorativas V4 sobre
+ * qualquer cápsula arredondada do TopNav (cápsula esquerda de abas ou cápsula utilitária direita).
+ */
+private fun DrawScope.drawAmbientCapsuleSurface(
+    plan: AmbientVisualPlan,
+    sprites: AmbientSpriteSet,
+    compactUtilityBar: Boolean,
+    pulse: Float = 0.5f,
+    alphaScale: Float = 1f,
+    timeSec: Float = pulse * 3.6f,
+    frostProgress: Float = 1f
+) {
+    val w = size.width
+    val h = size.height
+    val cornerPx = (h * 0.5f).coerceAtMost(30.dp.toPx())
+    val corner = CornerRadius(cornerPx, cornerPx)
+    val mult = plan.effectiveMultiplier.coerceIn(0.55f, 1.35f) * alphaScale.coerceIn(0f, 1f)
+    if (mult <= 0.01f) return
+    val sAlpha = (0.94f * mult).coerceIn(0.45f, 0.98f)
 
-fun Modifier.ambientTopNavCapsuleDecoration(plan: AmbientVisualPlan): Modifier {
-    if (!plan.effectsActive) return this
-    val mult = plan.effectiveMultiplier.coerceIn(0.55f, 1.20f)
-    return this.drawWithContent {
-        drawContent()
-        val w = size.width
-        val h = size.height
-        val cornerPx = (h * 0.5f).coerceAtMost(30.dp.toPx())
-        val corner = CornerRadius(cornerPx, cornerPx)
-
-        // Camada A: Acabamento climático aderido à geometria da cápsula
-        when {
-            plan.frostBorderActive -> {
-                // Borda cristalina gelada seguindo exatamente a cápsula arredondada
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFFF2FAFF).copy(alpha = (0.68f * mult).coerceAtMost(0.85f)),
-                            Color(0xFF81D4FA).copy(alpha = (0.34f * mult).coerceAtMost(0.50f)),
-                            Color(0xFF4FC3F7).copy(alpha = (0.14f * mult).coerceAtMost(0.24f))
-                        )
-                    ),
-                    cornerRadius = corner,
-                    style = Stroke(width = 1.6.dp.toPx())
+    // Camada A: Superfície climática / sazonal física e animada aderida ao contorno da cápsula
+    when {
+        plan.frostBorderActive -> {
+            AmbientFxEngine.run {
+                drawRealisticFrostBorder(
+                    topLeft = Offset.Zero,
+                    boxSize = Size(w, h),
+                    cornerRadiusPx = cornerPx,
+                    freezeProgress = frostProgress,
+                    timeSec = timeSec,
+                    intensity = mult * 1.08f,
+                    seed = if (compactUtilityBar) 23 else 7,
+                    icicleMaxLenDp = if (compactUtilityBar) 22f else 30f,
+                    icicleDensity = if (compactUtilityBar) 11 else 24,
+                    drawBottomIcicles = true,
+                    drawFourSidesCrust = true,
+                    compactSurface = false
                 )
-                // Reflexo interno frio suave na curva superior da cápsula
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFFE1F5FE).copy(alpha = (0.18f * mult).coerceAtMost(0.28f)),
-                            Color.Transparent
-                        ),
-                        startY = 0f,
-                        endY = h * 0.45f
-                    ),
-                    cornerRadius = corner
-                )
-                // Crostas orgânicas de geada recortadas exatamente pela geometria da cápsula arredondada
-                val capsuleClip = Path().apply {
-                    addRoundRect(RoundRect(0f, 0f, w, h, corner))
-                }
-                clipPath(capsuleClip) {
-                    drawOrganicFrostEdge(w * 0.04f, w * 0.25f, 0f, 6.5.dp.toPx(), mult, seed = 1)
-                    drawOrganicFrostEdge(w * 0.39f, w * 0.59f, 0f, 5.2.dp.toPx(), mult, seed = 4)
-                    drawOrganicFrostEdge(w * 0.75f, w * 0.96f, 0f, 6.8.dp.toPx(), mult, seed = 9)
-                }
-                // Dois cristais dendríticos finos aderidos aos ombros da cápsula
-                drawDendriticCrystal(Offset(14.dp.toPx(), 6.dp.toPx()), 5.0.dp.toPx(), Color(0xFFEBF8FF).copy(alpha = 0.90f))
-                drawDendriticCrystal(Offset(w - 14.dp.toPx(), 6.dp.toPx()), 5.0.dp.toPx(), Color(0xFFEBF8FF).copy(alpha = 0.90f))
-            }
-
-            plan.rainDropsAccentActive -> {
-                // Brilho úmido especular na borda superior da cápsula
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFFB3E5FC).copy(alpha = (0.48f * mult).coerceAtMost(0.65f)),
-                            Color(0xFF29B6F6).copy(alpha = (0.14f * mult).coerceAtMost(0.22f)),
-                            Color.Transparent
-                        )
-                    ),
-                    cornerRadius = corner,
-                    style = Stroke(width = 1.3.dp.toPx())
-                )
-                // Gotículas refratadas realistas aderidas à borda superior e inferior da cápsula
-                val beads = listOf(
-                    Triple(0.09f, 2.dp.toPx(), 2.3.dp.toPx()),
-                    Triple(0.23f, 1.5.dp.toPx(), 1.8.dp.toPx()),
-                    Triple(0.41f, h - 2.dp.toPx(), 2.1.dp.toPx()),
-                    Triple(0.62f, 2.dp.toPx(), 2.4.dp.toPx()),
-                    Triple(0.79f, h - 1.5.dp.toPx(), 1.9.dp.toPx()),
-                    Triple(0.91f, 2.dp.toPx(), 2.2.dp.toPx())
-                )
-                beads.forEach { (fx, py, r) ->
-                    drawRefractedDewDrop(Offset(w * fx, py), r, alpha = (0.85f * mult).coerceAtMost(0.95f))
-                }
-            }
-
-            plan.warmGlowAccentActive -> {
-                // Reflexo solar dourado suave na curva superior direita da cápsula
-                drawRoundRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color(0xFFFFD54F).copy(alpha = (0.36f * mult).coerceAtMost(0.52f)),
-                            Color(0xFFFFA726).copy(alpha = (0.46f * mult).coerceAtMost(0.64f))
-                        ),
-                        start = Offset(w * 0.25f, 0f),
-                        end = Offset(w, h)
-                    ),
-                    cornerRadius = corner,
-                    style = Stroke(width = 1.3.dp.toPx())
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFFFFE082).copy(alpha = (0.24f * mult).coerceAtMost(0.36f)), Color.Transparent),
-                        center = Offset(w - 22.dp.toPx(), 6.dp.toPx()),
-                        radius = 22.dp.toPx()
-                    ),
-                    radius = 22.dp.toPx(),
-                    center = Offset(w - 22.dp.toPx(), 6.dp.toPx())
-                )
-            }
-
-            plan.autumnLeavesAccentActive -> {
-                // Contorno âmbar discreto + 2 pares de folhas naturais nos ombros da cápsula
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            Color(0xFFFF8F00).copy(alpha = (0.36f * mult).coerceAtMost(0.50f)),
-                            Color(0xFFFFB74D).copy(alpha = (0.16f * mult).coerceAtMost(0.25f)),
-                            Color(0xFFD84315).copy(alpha = (0.36f * mult).coerceAtMost(0.50f))
-                        )
-                    ),
-                    cornerRadius = corner,
-                    style = Stroke(width = 1.3.dp.toPx())
-                )
-                drawNaturalLeaf(Offset(18.dp.toPx(), 4.dp.toPx()), 11.dp.toPx(), 5.dp.toPx(), -22f, Color(0xFFFFB74D).copy(alpha = 0.88f))
-                drawNaturalLeaf(Offset(28.dp.toPx(), 2.dp.toPx()), 8.dp.toPx(), 4.dp.toPx(), 18f, Color(0xFFFF7043).copy(alpha = 0.82f))
-                drawNaturalLeaf(Offset(w - 18.dp.toPx(), 4.dp.toPx()), 11.dp.toPx(), 5.dp.toPx(), 25f, Color(0xFFFF8F00).copy(alpha = 0.88f))
-                drawNaturalLeaf(Offset(w - 29.dp.toPx(), h - 3.dp.toPx()), 8.5.dp.toPx(), 4.dp.toPx(), -18f, Color(0xFFDCE775).copy(alpha = 0.78f))
-            }
-
-            plan.springPetalsAccentActive -> {
-                // Contorno floral suave + micro-flores nos ombros da cápsula
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            Color(0xFFF48FB1).copy(alpha = (0.38f * mult).coerceAtMost(0.52f)),
-                            Color(0xFFFCE4EC).copy(alpha = (0.16f * mult).coerceAtMost(0.24f)),
-                            Color(0xFFF48FB1).copy(alpha = (0.38f * mult).coerceAtMost(0.52f))
-                        )
-                    ),
-                    cornerRadius = corner,
-                    style = Stroke(width = 1.3.dp.toPx())
-                )
-                drawMicroBlossom(Offset(14.dp.toPx(), 5.dp.toPx()), 4.5.dp.toPx(), Color(0xFFF48FB1).copy(alpha = 0.86f), Color(0xFFFFF59D).copy(alpha = 0.92f))
-                drawMicroBlossom(Offset(24.dp.toPx(), 2.dp.toPx()), 3.2.dp.toPx(), Color(0xFFFCE4EC).copy(alpha = 0.82f), Color(0xFFFFD54F).copy(alpha = 0.90f))
-                drawMicroBlossom(Offset(w - 14.dp.toPx(), 5.dp.toPx()), 4.5.dp.toPx(), Color(0xFFF8BBD0).copy(alpha = 0.88f), Color(0xFFFFF59D).copy(alpha = 0.92f))
             }
         }
 
-        // Camada B: Datas Comemorativas elegantes integradas à própria cápsula TopNav
-        val hAlpha = (if (plan.holidaySubtleOnly) 0.72f else 0.95f) * mult.coerceAtMost(1.1f)
-        when (plan.activeHoliday) {
-            CommemorativeEvent.CHRISTMAS -> {
-                // Microiluminação dourada/marfim acompanhando o contorno exato da cápsula
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            Color(0xFFFFD54F).copy(alpha = (0.58f * hAlpha).coerceAtMost(0.78f)),
-                            Color(0xFFFFF8E1).copy(alpha = (0.28f * hAlpha).coerceAtMost(0.42f)),
-                            Color(0xFFFFB300).copy(alpha = (0.48f * hAlpha).coerceAtMost(0.65f)),
-                            Color(0xFFFFF8E1).copy(alpha = (0.28f * hAlpha).coerceAtMost(0.42f)),
-                            Color(0xFFFFD54F).copy(alpha = (0.58f * hAlpha).coerceAtMost(0.78f))
-                        )
-                    ),
-                    cornerRadius = corner,
-                    style = Stroke(width = 1.4.dp.toPx())
+        plan.rainDropsAccentActive -> {
+            AmbientFxEngine.run {
+                drawDrippingWaterEdge(
+                    topLeft = Offset.Zero,
+                    boxSize = Size(w, h),
+                    cornerRadiusPx = cornerPx,
+                    timeSec = timeSec,
+                    intensity = mult,
+                    dropCount = if (compactUtilityBar) 6 else 12,
+                    maxFallDp = 26f,
+                    seed = if (compactUtilityBar) 31 else 13
                 )
-                // Micro-pontos luminosos champagne/marfim embutidos no contorno superior (sem cordão colorido)
-                val lightFractions = listOf(0.14f, 0.28f, 0.43f, 0.57f, 0.72f, 0.86f)
-                lightFractions.forEachIndexed { idx, fx ->
-                    val lx = w * fx
-                    val ly = 1.dp.toPx()
-                    val bulbColor = if (idx % 2 == 0) Color(0xFFFFE082) else Color(0xFFFFF8E1)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(bulbColor.copy(alpha = (0.55f * hAlpha).coerceAtMost(0.72f)), Color.Transparent),
-                            center = Offset(lx, ly),
-                            radius = 7.dp.toPx()
-                        ),
-                        radius = 7.dp.toPx(),
-                        center = Offset(lx, ly)
+            }
+        }
+
+        plan.warmGlowAccentActive -> {
+            drawRoundRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFFFFE082).copy(alpha = (0.20f * mult).coerceAtMost(0.32f)),
+                        Color(0xFFFFD54F).copy(alpha = (0.44f * mult).coerceAtMost(0.62f)),
+                        Color(0xFFFFA726).copy(alpha = (0.56f * mult).coerceAtMost(0.74f))
+                    ),
+                    start = Offset(w * 0.15f, 0f),
+                    end = Offset(w, h)
+                ),
+                cornerRadius = corner,
+                style = Stroke(width = 1.4.dp.toPx())
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFFFFE082).copy(alpha = (0.28f * mult).coerceAtMost(0.42f)), Color.Transparent),
+                    center = Offset(w - 20.dp.toPx(), 4.dp.toPx()),
+                    radius = 24.dp.toPx()
+                ),
+                radius = 24.dp.toPx(),
+                center = Offset(w - 20.dp.toPx(), 4.dp.toPx())
+            )
+        }
+
+        plan.autumnLeavesAccentActive -> {
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color(0xFFFF8F00).copy(alpha = (0.44f * mult).coerceAtMost(0.60f)),
+                        Color(0xFFFFB74D).copy(alpha = (0.18f * mult).coerceAtMost(0.28f)),
+                        Color(0xFFD84315).copy(alpha = (0.44f * mult).coerceAtMost(0.60f))
                     )
-                    drawCircle(color = bulbColor.copy(alpha = 0.95f), radius = 1.8.dp.toPx(), center = Offset(lx, ly))
-                    drawCircle(color = Color.White, radius = 0.8.dp.toPx(), center = Offset(lx, ly))
-                }
-                // Pequenos detalhes natalinos refinados integrados às quinas da cápsula
-                drawChristmasCornerSprig(Offset(14.dp.toPx(), 4.dp.toPx()), flipX = 1f, scalePx = 8.dp.toPx(), alpha = hAlpha)
-                drawChristmasCornerSprig(Offset(w - 14.dp.toPx(), 4.dp.toPx()), flipX = -1f, scalePx = 8.dp.toPx(), alpha = hAlpha)
-                drawStar4Crisp(Offset(w * 0.50f, 1.dp.toPx()), 4.5.dp.toPx(), Color(0xFFFFE082).copy(alpha = (0.90f * hAlpha).coerceAtMost(0.95f)))
-            }
-
-            CommemorativeEvent.NEW_YEAR -> {
-                // Acabamento metálico ouro + platina no contorno da cápsula
-                drawRoundRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFFFFD700).copy(alpha = (0.58f * hAlpha).coerceAtMost(0.76f)),
-                            Color(0xFFE8EEF9).copy(alpha = (0.42f * hAlpha).coerceAtMost(0.60f)),
-                            Color(0xFFFFD700).copy(alpha = (0.58f * hAlpha).coerceAtMost(0.76f))
-                        ),
-                        start = Offset.Zero,
-                        end = Offset(w, h)
-                    ),
-                    cornerRadius = corner,
-                    style = Stroke(width = 1.5.dp.toPx())
-                )
-                drawStar4Crisp(Offset(15.dp.toPx(), 5.dp.toPx()), 5.5.dp.toPx(), Color(0xFFFFD700).copy(alpha = 0.94f))
-                drawStar4Crisp(Offset(27.dp.toPx(), 2.dp.toPx()), 3.2.dp.toPx(), Color(0xFFE8EEF9).copy(alpha = 0.88f))
-                drawStar4Crisp(Offset(w - 15.dp.toPx(), 5.dp.toPx()), 5.5.dp.toPx(), Color(0xFFFFD700).copy(alpha = 0.94f))
-                drawStar4Crisp(Offset(w - 27.dp.toPx(), h - 3.dp.toPx()), 3.5.dp.toPx(), Color(0xFFE8EEF9).copy(alpha = 0.85f))
-            }
-
-            CommemorativeEvent.EASTER -> {
-                // Brilho pastel perolado no contorno da cápsula + detalhes botânicos suaves nas quinas
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            Color(0xFFE1BEE7).copy(alpha = (0.52f * hAlpha).coerceAtMost(0.70f)),
-                            Color(0xFFFFF59D).copy(alpha = (0.34f * hAlpha).coerceAtMost(0.50f)),
-                            Color(0xFFB3E5FC).copy(alpha = (0.40f * hAlpha).coerceAtMost(0.56f)),
-                            Color(0xFFC8E6C9).copy(alpha = (0.52f * hAlpha).coerceAtMost(0.70f))
-                        )
-                    ),
-                    cornerRadius = corner,
-                    style = Stroke(width = 1.4.dp.toPx())
-                )
-                drawMicroBlossom(Offset(14.dp.toPx(), 4.dp.toPx()), 4.2.dp.toPx(), Color(0xFFE1BEE7).copy(alpha = 0.90f), Color(0xFFFFF59D))
-                drawNaturalLeaf(Offset(24.dp.toPx(), 3.dp.toPx()), 7.dp.toPx(), 3.2.dp.toPx(), 20f, Color(0xFFA5D6A7).copy(alpha = 0.84f))
-                drawMicroBlossom(Offset(w - 14.dp.toPx(), 4.dp.toPx()), 4.2.dp.toPx(), Color(0xFFB3E5FC).copy(alpha = 0.90f), Color(0xFFFFF59D))
-                drawNaturalLeaf(Offset(w - 24.dp.toPx(), 3.dp.toPx()), 7.dp.toPx(), 3.2.dp.toPx(), -20f, Color(0xFFA5D6A7).copy(alpha = 0.84f))
-            }
-
-            CommemorativeEvent.CARNIVAL -> {
-                // Prisma festivo equilibrado na borda + micro-fitas nos ombros da cápsula
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            Color(0xFFFFCA28).copy(alpha = (0.56f * hAlpha).coerceAtMost(0.75f)),
-                            Color(0xFFEC407A).copy(alpha = (0.42f * hAlpha).coerceAtMost(0.58f)),
-                            Color(0xFF26C6DA).copy(alpha = (0.46f * hAlpha).coerceAtMost(0.62f)),
-                            Color(0xFFAB47BC).copy(alpha = (0.52f * hAlpha).coerceAtMost(0.70f))
-                        )
-                    ),
-                    cornerRadius = corner,
-                    style = Stroke(width = 1.5.dp.toPx())
-                )
-                val ribbons = listOf(
-                    Triple(16.dp.toPx(), 3.dp.toPx(), Color(0xFFFFCA28)),
-                    Triple(25.dp.toPx(), 1.dp.toPx(), Color(0xFFEC407A)),
-                    Triple(w - 16.dp.toPx(), 3.dp.toPx(), Color(0xFF26C6DA)),
-                    Triple(w - 25.dp.toPx(), 1.dp.toPx(), Color(0xFFAB47BC))
-                )
-                ribbons.forEachIndexed { idx, (rx, ry, rc) ->
-                    rotate(degrees = if (idx % 2 == 0) -28f else 28f, pivot = Offset(rx, ry)) {
-                        drawRoundRect(
-                            color = rc.copy(alpha = 0.92f),
-                            topLeft = Offset(rx - 3.5.dp.toPx(), ry - 1.2.dp.toPx()),
-                            size = Size(7.dp.toPx(), 2.4.dp.toPx()),
-                            cornerRadius = CornerRadius(1.2.dp.toPx(), 1.2.dp.toPx())
-                        )
-                    }
-                }
-            }
-
-            CommemorativeEvent.FESTA_JUNINA -> {
-                // Iluminação quente âmbar na cápsula + mini-bandeirinhas delicadas só nos dois ombros
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            Color(0xFFFFAB40).copy(alpha = (0.52f * hAlpha).coerceAtMost(0.72f)),
-                            Color(0xFFFF7043).copy(alpha = (0.28f * hAlpha).coerceAtMost(0.42f)),
-                            Color(0xFFFFCA28).copy(alpha = (0.52f * hAlpha).coerceAtMost(0.72f))
-                        )
-                    ),
-                    cornerRadius = corner,
-                    style = Stroke(width = 1.4.dp.toPx())
-                )
-                val flagColors = listOf(Color(0xFFFF7043), Color(0xFFFFCA28), Color(0xFF26A69A), Color(0xFF42A5F5))
-                val drawMiniGarland: (Float, Int) -> Unit = { startX, count ->
-                    val fw = 6.5.dp.toPx()
-                    val fh = 7.dp.toPx()
-                    val gap = 2.dp.toPx()
-                    val totalW = count * (fw + gap)
-                    // Fio curvo sutil colado na borda superior da cápsula
-                    val cord = Path().apply {
-                        moveTo(startX - 2.dp.toPx(), 1.dp.toPx())
-                        quadraticBezierTo(startX + totalW * 0.5f, 4.dp.toPx(), startX + totalW + 2.dp.toPx(), 1.dp.toPx())
-                    }
-                    drawPath(cord, color = Color(0xFFFFE0B2).copy(alpha = 0.55f), style = Stroke(width = 0.9.dp.toPx()))
-                    for (i in 0 until count) {
-                        val x = startX + i * (fw + gap)
-                        val sag = sin(((i + 0.5f) / count) * PI).toFloat() * 2.2.dp.toPx()
-                        val y0 = 1.2.dp.toPx() + sag
-                        val p = Path().apply {
-                            moveTo(x, y0)
-                            lineTo(x + fw, y0)
-                            lineTo(x + fw, y0 + fh)
-                            lineTo(x + fw * 0.5f, y0 + fh * 0.62f)
-                            lineTo(x, y0 + fh)
-                            close()
-                        }
-                        drawPath(p, color = flagColors[i % flagColors.size].copy(alpha = (0.86f * hAlpha).coerceAtMost(0.92f)))
-                    }
-                }
-                drawMiniGarland(18.dp.toPx(), 4)
-                drawMiniGarland(w - 52.dp.toPx(), 4)
-            }
-
-            CommemorativeEvent.NONE -> Unit
+                ),
+                cornerRadius = corner,
+                style = Stroke(width = 1.4.dp.toPx())
+            )
+            val leafC = (if (compactUtilityBar) 24.dp else 28.dp).toPx()
+            drawSpriteFit(sprites.autumnLeafCorner, -3.dp.toPx(), -3.dp.toPx(), leafC, leafC, sAlpha)
+            drawSpriteFit(sprites.autumnLeafCorner, w - leafC + 3.dp.toPx(), -3.dp.toPx(), leafC, leafC, sAlpha, flipX = true)
         }
+
+        plan.springPetalsAccentActive -> {
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color(0xFFF48FB1).copy(alpha = (0.44f * mult).coerceAtMost(0.60f)),
+                        Color(0xFFFCE4EC).copy(alpha = (0.20f * mult).coerceAtMost(0.30f)),
+                        Color(0xFFF48FB1).copy(alpha = (0.44f * mult).coerceAtMost(0.60f))
+                    )
+                ),
+                cornerRadius = corner,
+                style = Stroke(width = 1.4.dp.toPx())
+            )
+            val blosC = (if (compactUtilityBar) 24.dp else 28.dp).toPx()
+            drawSpriteFit(sprites.springBlossomCorner, -3.dp.toPx(), -3.dp.toPx(), blosC, blosC, sAlpha)
+            drawSpriteFit(sprites.springBlossomCorner, w - blosC + 3.dp.toPx(), -3.dp.toPx(), blosC, blosC, sAlpha, flipX = true)
+        }
+    }
+
+    // Camada B: Acabamento comemorativo orgânico aderido às bordas da cápsula
+    val hAlpha = ((if (plan.holidaySubtleOnly) 0.72f else 0.96f) * mult).coerceIn(0.45f, 0.98f)
+    when (plan.activeHoliday) {
+        CommemorativeEvent.CHRISTMAS -> {
+            // Aura luminosa dourada quente envolvendo toda a cápsula do TopNav (fiel à ref 02349936)
+            val glowBreath = 0.86f + 0.14f * sin((timeSec * 1.9f).toDouble()).toFloat()
+            drawRoundRect(
+                color = Color(0xFFFFB300).copy(alpha = (0.22f * hAlpha * glowBreath).coerceAtMost(0.32f)),
+                topLeft = Offset(-3.dp.toPx(), -3.dp.toPx()),
+                size = Size(w + 6.dp.toPx(), h + 6.dp.toPx()),
+                cornerRadius = CornerRadius(cornerPx + 3.dp.toPx(), cornerPx + 3.dp.toPx()),
+                style = Stroke(width = 6.5.dp.toPx())
+            )
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color(0xFFFFD54F).copy(alpha = (0.82f * hAlpha).coerceAtMost(0.94f)),
+                        Color(0xFFFFF8E1).copy(alpha = (0.52f * hAlpha).coerceAtMost(0.68f)),
+                        Color(0xFFFFB300).copy(alpha = (0.72f * hAlpha).coerceAtMost(0.86f)),
+                        Color(0xFFFFF8E1).copy(alpha = (0.52f * hAlpha).coerceAtMost(0.68f)),
+                        Color(0xFFFFD54F).copy(alpha = (0.82f * hAlpha).coerceAtMost(0.94f))
+                    )
+                ),
+                cornerRadius = corner,
+                style = Stroke(width = 1.9.dp.toPx())
+            )
+            // Almofadas macias de neve branca assentadas sobre o topo da cápsula (fiel à referência natalina)
+            if (compactUtilityBar) {
+                drawCardSnowCap(w * 0.14f, w * 0.44f, 0f, 6.dp.toPx(), hAlpha * 0.9f, seed = 3, warmGoldTint = true)
+                drawCardSnowCap(w * 0.62f, w * 0.88f, 0f, 6.dp.toPx(), hAlpha * 0.9f, seed = 8, warmGoldTint = true)
+            } else {
+                drawCardSnowCap(w * 0.16f, w * 0.36f, 0f, 6.5.dp.toPx(), hAlpha * 0.92f, seed = 2, warmGoldTint = true)
+                drawCardSnowCap(w * 0.48f, w * 0.72f, 0f, 6.5.dp.toPx(), hAlpha * 0.92f, seed = 5, warmGoldTint = true)
+                drawCardSnowCap(w * 0.78f, w * 0.94f, 0f, 6.5.dp.toPx(), hAlpha * 0.92f, seed = 11, warmGoldTint = true)
+            }
+            // Guirlanda contínua de pinheiro no topo sem obstruir texto
+            val pineEdgeW = (if (compactUtilityBar) w * 0.48f else w * 0.34f)
+            val pineEdgeH = (if (compactUtilityBar) 16.dp else 20.dp).toPx()
+            val topSpr = sprites.xmasTopGarland ?: sprites.xmasPineEdge
+            drawSpriteFit(topSpr, 4.dp.toPx(), -11.dp.toPx(), pineEdgeW, pineEdgeH, hAlpha)
+            drawSpriteFit(topSpr, w - pineEdgeW - 4.dp.toPx(), -11.dp.toPx(), pineEdgeW, pineEdgeH, hAlpha, flipX = true)
+            if (!compactUtilityBar) {
+                drawSpriteFit(topSpr, (w - pineEdgeW) * 0.5f, -11.dp.toPx(), pineEdgeW, pineEdgeH, hAlpha * 0.92f)
+            }
+            val pineCW = (if (compactUtilityBar) 27.dp else 34.dp).toPx()
+            val pineCH = pineCW * 0.92f
+            drawSpriteFit(sprites.xmasPineCorner, -4.dp.toPx(), -5.dp.toPx(), pineCW, pineCH, hAlpha)
+            drawSpriteFit(sprites.xmasPineCorner, w - pineCW + 4.dp.toPx(), -5.dp.toPx(), pineCW, pineCH, hAlpha, flipX = true)
+
+            // Micro-iluminação branco-quente assíncrona em bloom duplo ao longo da cápsula
+            val lightFractions = if (compactUtilityBar) listOf(0.16f, 0.38f, 0.64f, 0.86f) else listOf(0.09f, 0.22f, 0.36f, 0.50f, 0.64f, 0.78f, 0.91f)
+            val fairyPts = lightFractions.mapIndexed { idx, fx ->
+                Offset(w * fx, if (idx % 3 == 2) h - 1.dp.toPx() else 1.dp.toPx())
+            }
+            AmbientFxEngine.run {
+                drawTwinklingFairyLights(
+                    points = fairyPts,
+                    timeSec = timeSec,
+                    alpha = hAlpha,
+                    haloRadiusDp = if (compactUtilityBar) 8.5f else 10.5f,
+                    coreRadiusDp = 1.85f
+                )
+            }
+        }
+
+        CommemorativeEvent.NEW_YEAR -> {
+            drawRoundRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFFFFD700).copy(alpha = (0.80f * hAlpha).coerceAtMost(0.94f)),
+                        Color(0xFFFFF8E1).copy(alpha = (0.64f * hAlpha).coerceAtMost(0.80f)),
+                        Color(0xFFFFD700).copy(alpha = (0.80f * hAlpha).coerceAtMost(0.94f))
+                    ),
+                    start = Offset.Zero,
+                    end = Offset(w, h)
+                ),
+                cornerRadius = corner,
+                style = Stroke(width = 1.9.dp.toPx())
+            )
+            // Varredura especular metálica deslizando continuamente ao longo da cápsula
+            val specFrac = ((timeSec * 0.26f) % 1.4f) - 0.2f
+            val specCenter = w * specFrac
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color(0xFFFFFDE7).copy(alpha = (0.92f * hAlpha).coerceAtMost(0.96f)),
+                        Color.Transparent
+                    ),
+                    startX = specCenter - 44.dp.toPx(),
+                    endX = specCenter + 44.dp.toPx()
+                ),
+                cornerRadius = corner,
+                style = Stroke(width = 2.4.dp.toPx())
+            )
+            val flareSz = (if (compactUtilityBar) 21.dp else 25.dp).toPx()
+            val nyShimmer = 0.72f + 0.28f * ((sin(timeSec * 2.2) + 1.0) * 0.5).toFloat()
+            if (sprites.nyFlare != null) {
+                drawSpriteFit(sprites.nyFlare, 4.dp.toPx(), -flareSz * 0.38f, flareSz, flareSz, hAlpha * nyShimmer)
+                drawSpriteFit(sprites.nyFlare, w - flareSz - 4.dp.toPx(), h - flareSz * 0.62f, flareSz, flareSz, hAlpha * nyShimmer)
+                if (!compactUtilityBar) {
+                    drawSpriteFit(sprites.nyFlare, w * 0.50f - flareSz * 0.5f, -flareSz * 0.42f, flareSz * 0.85f, flareSz * 0.85f, hAlpha * nyShimmer)
+                }
+            } else {
+                drawStar4Crisp(Offset(15.dp.toPx(), 5.dp.toPx()), 5.dp.toPx(), Color(0xFFFFD700).copy(alpha = hAlpha * nyShimmer))
+                drawStar4Crisp(Offset(w - 15.dp.toPx(), h - 4.dp.toPx()), 4.5.dp.toPx(), Color(0xFFE8EEF9).copy(alpha = hAlpha * nyShimmer))
+            }
+        }
+
+        CommemorativeEvent.EASTER -> {
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color(0xFFE1BEE7).copy(alpha = (0.56f * hAlpha).coerceAtMost(0.74f)),
+                        Color(0xFFFFF59D).copy(alpha = (0.36f * hAlpha).coerceAtMost(0.52f)),
+                        Color(0xFFB3E5FC).copy(alpha = (0.44f * hAlpha).coerceAtMost(0.60f)),
+                        Color(0xFFC8E6C9).copy(alpha = (0.56f * hAlpha).coerceAtMost(0.74f))
+                    )
+                ),
+                cornerRadius = corner,
+                style = Stroke(width = 1.4.dp.toPx())
+            )
+            val ecSz = (if (compactUtilityBar) 23.dp else 27.dp).toPx()
+            drawSpriteFit(sprites.easterCorner, -3.dp.toPx(), -3.dp.toPx(), ecSz, ecSz, hAlpha)
+            drawSpriteFit(sprites.easterCorner, w - ecSz + 3.dp.toPx(), -3.dp.toPx(), ecSz, ecSz, hAlpha, flipX = true)
+        }
+
+        CommemorativeEvent.CARNIVAL -> {
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color(0xFFFFCA28).copy(alpha = (0.60f * hAlpha).coerceAtMost(0.78f)),
+                        Color(0xFFEC407A).copy(alpha = (0.46f * hAlpha).coerceAtMost(0.62f)),
+                        Color(0xFF26C6DA).copy(alpha = (0.50f * hAlpha).coerceAtMost(0.66f)),
+                        Color(0xFFAB47BC).copy(alpha = (0.56f * hAlpha).coerceAtMost(0.74f))
+                    )
+                ),
+                cornerRadius = corner,
+                style = Stroke(width = 1.5.dp.toPx())
+            )
+            val cSz = (if (compactUtilityBar) 23.dp else 28.dp).toPx()
+            drawSpriteFit(sprites.carnivalFoilCorner, -3.dp.toPx(), -3.dp.toPx(), cSz, cSz, hAlpha)
+            drawSpriteFit(sprites.carnivalFoilCorner, w - cSz + 3.dp.toPx(), -3.dp.toPx(), cSz, cSz, hAlpha, flipX = true)
+        }
+
+        CommemorativeEvent.FESTA_JUNINA -> {
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color(0xFFFFAB40).copy(alpha = (0.56f * hAlpha).coerceAtMost(0.76f)),
+                        Color(0xFFFF7043).copy(alpha = (0.30f * hAlpha).coerceAtMost(0.45f)),
+                        Color(0xFFFFCA28).copy(alpha = (0.56f * hAlpha).coerceAtMost(0.76f))
+                    )
+                ),
+                cornerRadius = corner,
+                style = Stroke(width = 1.5.dp.toPx())
+            )
+            val bW = (if (compactUtilityBar) 52.dp else 64.dp).toPx().coerceAtMost(w * 0.34f)
+            val bH = bW * 0.29f
+            drawSpriteFit(sprites.juninaBunting, 8.dp.toPx(), -3.dp.toPx(), bW, bH, hAlpha)
+            drawSpriteFit(sprites.juninaBunting, w - bW - 8.dp.toPx(), -3.dp.toPx(), bW, bH, hAlpha, flipX = true)
+        }
+
+        CommemorativeEvent.NONE -> Unit
     }
 }
 
-// ── 3. Logo MAXX (Preserva 100% o laranja da marca — acabamento nas quinas/moldura) ──
+// ── 2. Cápsula Esquerda do TopNav ────────────────────────────────────────────
 
-fun Modifier.ambientLogoDecoration(plan: AmbientVisualPlan): Modifier {
-    if (!plan.effectsActive) return this
-    val mult = plan.effectiveMultiplier.coerceIn(0.55f, 1.20f)
+fun Modifier.ambientTopNavCapsuleDecoration(
+    plan: AmbientVisualPlan,
+    sprites: AmbientSpriteSet = AmbientSpriteSet.EMPTY,
+    pulse: Float = 0.5f,
+    alphaScale: Float = 1f,
+    timeState: State<Float>? = null,
+    frostState: State<Float>? = null
+): Modifier {
+    if (!plan.effectsActive || alphaScale <= 0.01f) return this
     return this.drawWithContent {
         drawContent()
+        drawAmbientCapsuleSurface(
+            plan = plan,
+            sprites = sprites,
+            compactUtilityBar = false,
+            pulse = pulse,
+            alphaScale = alphaScale,
+            timeSec = timeState?.value ?: (pulse * 3.6f),
+            frostProgress = frostState?.value ?: 1f
+        )
+    }
+}
+
+// ── 2B. Cápsula Utilitária Direita ([Clima][Wi-Fi][Horário][Avatar][Config]) ──
+
+fun Modifier.ambientUtilityCapsuleDecoration(
+    plan: AmbientVisualPlan,
+    sprites: AmbientSpriteSet = AmbientSpriteSet.EMPTY,
+    pulse: Float = 0.5f,
+    alphaScale: Float = 1f,
+    timeState: State<Float>? = null,
+    frostState: State<Float>? = null
+): Modifier {
+    if (!plan.effectsActive || alphaScale <= 0.01f) return this
+    return this.drawWithContent {
+        drawContent()
+        drawAmbientCapsuleSurface(
+            plan = plan,
+            sprites = sprites,
+            compactUtilityBar = true,
+            pulse = pulse,
+            alphaScale = alphaScale,
+            timeSec = timeState?.value ?: (pulse * 3.6f),
+            frostProgress = frostState?.value ?: 1f
+        )
+    }
+}
+
+// ── 3. Logo MAXX (Preserva 100% o laranja da marca — acabamento nas quinas/moldura 36dp) ──
+
+fun Modifier.ambientLogoDecoration(
+    plan: AmbientVisualPlan,
+    sprites: AmbientSpriteSet = AmbientSpriteSet.EMPTY,
+    pulse: Float = 0.5f,
+    alphaScale: Float = 1f,
+    timeState: State<Float>? = null,
+    frostState: State<Float>? = null
+): Modifier {
+    if (!plan.effectsActive || alphaScale <= 0.01f) return this
+    val mult = plan.effectiveMultiplier.coerceIn(0.55f, 1.35f) * alphaScale.coerceIn(0f, 1f)
+    val sAlpha = (0.95f * mult).coerceIn(0.55f, 0.98f)
+    return this.drawWithContent {
+        drawContent()
+        val timeSec = timeState?.value ?: (pulse * 3.6f)
+        val frostP = frostState?.value ?: 1f
         val w = size.width
         val h = size.height
-        // Âncora exata no quadrado visível de 36.dp dentro do Box(85.dp) com padding(end = 8.dp)
         val iconSize = 36.dp.toPx()
         val cx = (w - 8.dp.toPx()) * 0.5f
         val cy = h * 0.5f
@@ -607,59 +612,50 @@ fun Modifier.ambientLogoDecoration(plan: AmbientVisualPlan): Modifier {
         val logoRight = cx + iconSize * 0.5f
         val logoTop = cy - iconSize * 0.5f
         val logoBottom = cy + iconSize * 0.5f
-        val logoCorner = CornerRadius(9.dp.toPx(), 9.dp.toPx())
+        val logoCornerPx = 9.dp.toPx()
+        val logoCorner = CornerRadius(logoCornerPx, logoCornerPx)
         val iconRect = Size(iconSize, iconSize)
         val iconTopLeft = Offset(logoLeft, logoTop)
 
         when {
             plan.frostBorderActive -> {
-                // Contorno gelado e crosta orgânica exatamente na moldura visível de 36.dp da Logo MAXX
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFFF2FAFF).copy(alpha = (0.78f * mult).coerceAtMost(0.90f)),
-                            Color(0xFF81D4FA).copy(alpha = (0.35f * mult).coerceAtMost(0.48f)),
-                            Color.Transparent
-                        )
-                    ),
-                    topLeft = iconTopLeft,
-                    size = iconRect,
-                    cornerRadius = logoCorner,
-                    style = Stroke(width = 1.5.dp.toPx())
-                )
-                val logoClip = Path().apply {
-                    addRoundRect(RoundRect(logoLeft, logoTop, logoRight, logoBottom, logoCorner))
+                AmbientFxEngine.run {
+                    drawRealisticFrostBorder(
+                        topLeft = iconTopLeft,
+                        boxSize = iconRect,
+                        cornerRadiusPx = logoCornerPx,
+                        freezeProgress = frostP,
+                        timeSec = timeSec,
+                        intensity = mult * 1.05f,
+                        seed = 17,
+                        icicleMaxLenDp = 15f,
+                        icicleDensity = 6,
+                        drawBottomIcicles = true,
+                        drawFourSidesCrust = true,
+                        compactSurface = true
+                    )
                 }
-                clipPath(logoClip) {
-                    drawOrganicFrostEdge(logoLeft + 2.dp.toPx(), logoRight - 2.dp.toPx(), logoTop, 4.2.dp.toPx(), mult * 0.95f, seed = 7)
-                }
-                drawDendriticCrystal(Offset(logoRight - 2.dp.toPx(), logoTop + 2.dp.toPx()), 4.2.dp.toPx(), Color(0xFFEBF8FF).copy(alpha = 0.94f))
-                drawDendriticCrystal(Offset(logoLeft + 2.dp.toPx(), logoBottom - 2.dp.toPx()), 3.2.dp.toPx(), Color(0xFFB3E5FC).copy(alpha = 0.86f))
             }
 
             plan.rainDropsAccentActive -> {
-                // Brilho úmido e microgotas refratadas aderidas à borda do quadrado 36.dp da Logo
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFFB3E5FC).copy(alpha = (0.52f * mult).coerceAtMost(0.70f)),
-                            Color.Transparent
-                        )
-                    ),
-                    topLeft = iconTopLeft,
-                    size = iconRect,
-                    cornerRadius = logoCorner,
-                    style = Stroke(width = 1.2.dp.toPx())
-                )
-                drawRefractedDewDrop(Offset(logoLeft + 6.dp.toPx(), logoTop + 1.5.dp.toPx()), 1.9.dp.toPx(), alpha = 0.90f)
-                drawRefractedDewDrop(Offset(logoRight - 5.dp.toPx(), logoTop + 2.5.dp.toPx()), 1.7.dp.toPx(), alpha = 0.88f)
-                drawRefractedDewDrop(Offset(logoRight - 4.dp.toPx(), logoBottom - 2.dp.toPx()), 1.9.dp.toPx(), alpha = 0.84f)
+                AmbientFxEngine.run {
+                    drawDrippingWaterEdge(
+                        topLeft = iconTopLeft,
+                        boxSize = iconRect,
+                        cornerRadiusPx = logoCornerPx,
+                        timeSec = timeSec,
+                        intensity = mult,
+                        dropCount = 4,
+                        maxFallDp = 16f,
+                        seed = 53
+                    )
+                }
             }
 
             plan.warmGlowAccentActive -> {
                 drawRoundRect(
                     brush = Brush.linearGradient(
-                        colors = listOf(Color.Transparent, Color(0xFFFFE082).copy(alpha = (0.56f * mult).coerceAtMost(0.75f))),
+                        colors = listOf(Color.Transparent, Color(0xFFFFE082).copy(alpha = (0.58f * mult).coerceAtMost(0.78f))),
                         start = iconTopLeft,
                         end = Offset(logoRight, logoTop + 6.dp.toPx())
                     ),
@@ -670,7 +666,7 @@ fun Modifier.ambientLogoDecoration(plan: AmbientVisualPlan): Modifier {
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFFFFE082).copy(alpha = (0.42f * mult).coerceAtMost(0.58f)), Color.Transparent),
+                        colors = listOf(Color(0xFFFFE082).copy(alpha = (0.44f * mult).coerceAtMost(0.60f)), Color.Transparent),
                         center = Offset(logoRight - 2.dp.toPx(), logoTop + 2.dp.toPx()),
                         radius = 10.dp.toPx()
                     ),
@@ -681,105 +677,447 @@ fun Modifier.ambientLogoDecoration(plan: AmbientVisualPlan): Modifier {
 
             plan.autumnLeavesAccentActive -> {
                 drawRoundRect(
-                    color = Color(0xFFFF8F00).copy(alpha = 0.48f * mult.coerceAtMost(1f)),
+                    color = Color(0xFFFF8F00).copy(alpha = (0.52f * mult).coerceAtMost(0.70f)),
                     topLeft = iconTopLeft,
                     size = iconRect,
                     cornerRadius = logoCorner,
-                    style = Stroke(width = 1.2.dp.toPx())
+                    style = Stroke(width = 1.3.dp.toPx())
                 )
-                drawNaturalLeaf(Offset(logoRight - 2.dp.toPx(), logoTop + 2.dp.toPx()), 8.dp.toPx(), 3.8.dp.toPx(), -28f, Color(0xFFFFB74D).copy(alpha = 0.92f))
+                val sz = 16.dp.toPx()
+                drawSpriteFit(sprites.autumnLeafCorner, logoRight - sz + 3.dp.toPx(), logoTop - 3.dp.toPx(), sz, sz, sAlpha, flipX = true)
             }
 
             plan.springPetalsAccentActive -> {
                 drawRoundRect(
-                    color = Color(0xFFF48FB1).copy(alpha = 0.48f * mult.coerceAtMost(1f)),
+                    color = Color(0xFFF48FB1).copy(alpha = (0.52f * mult).coerceAtMost(0.70f)),
                     topLeft = iconTopLeft,
                     size = iconRect,
                     cornerRadius = logoCorner,
-                    style = Stroke(width = 1.2.dp.toPx())
+                    style = Stroke(width = 1.3.dp.toPx())
                 )
-                drawMicroBlossom(Offset(logoRight - 2.dp.toPx(), logoTop + 2.dp.toPx()), 3.6.dp.toPx(), Color(0xFFF48FB1).copy(alpha = 0.90f), Color(0xFFFFF59D))
+                val sz = 16.dp.toPx()
+                drawSpriteFit(sprites.springBlossomCorner, logoRight - sz + 3.dp.toPx(), logoTop - 3.dp.toPx(), sz, sz, sAlpha, flipX = true)
             }
         }
 
-        // Toque comemorativo discreto aderido exatamente à moldura 36.dp da Logo (preservando o laranja MAXX)
+        // Adorno comemorativo nas extremidades do quadrado 36.dp sem cobrir o nome MAXX
         when (plan.activeHoliday) {
             CommemorativeEvent.CHRISTMAS -> {
+                val haloBreath = 0.86f + 0.14f * sin((timeSec * 2.0f).toDouble()).toFloat()
+                drawRoundRect(
+                    color = Color(0xFFFFB300).copy(alpha = (0.24f * haloBreath * mult).coerceAtMost(0.36f)),
+                    topLeft = Offset(logoLeft - 2.dp.toPx(), logoTop - 2.dp.toPx()),
+                    size = Size(iconSize + 4.dp.toPx(), iconSize + 4.dp.toPx()),
+                    cornerRadius = CornerRadius(logoCornerPx + 2.dp.toPx(), logoCornerPx + 2.dp.toPx()),
+                    style = Stroke(width = 4.5.dp.toPx())
+                )
                 drawRoundRect(
                     brush = Brush.horizontalGradient(
                         colors = listOf(
-                            Color(0xFFFFD54F).copy(alpha = 0.55f),
-                            Color(0xFFFFF8E1).copy(alpha = 0.35f),
-                            Color(0xFFFFD54F).copy(alpha = 0.65f)
+                            Color(0xFFFFD54F).copy(alpha = 0.72f),
+                            Color(0xFFFFF8E1).copy(alpha = 0.46f),
+                            Color(0xFFFFD54F).copy(alpha = 0.78f)
                         )
                     ),
                     topLeft = iconTopLeft,
                     size = iconRect,
                     cornerRadius = logoCorner,
-                    style = Stroke(width = 1.2.dp.toPx())
+                    style = Stroke(width = 1.4.dp.toPx())
                 )
-                drawStar4Crisp(Offset(logoRight - 2.dp.toPx(), logoTop + 2.dp.toPx()), 4.5.dp.toPx(), Color(0xFFFFE082).copy(alpha = 0.95f))
-                drawChristmasCornerSprig(Offset(logoLeft + 2.dp.toPx(), logoTop + 2.dp.toPx()), flipX = 1f, scalePx = 5.dp.toPx(), alpha = 0.92f)
+                if (plan.scenographyEnabled && sprites.xmasSantaCap != null) {
+                    val capW = 34.dp.toPx()
+                    val capH = 18.dp.toPx()
+                    drawSpriteFit(sprites.xmasSantaCap, logoLeft - 6.dp.toPx(), logoTop - 13.dp.toPx(), capW, capH, sAlpha)
+                } else {
+                    val pSz = 17.dp.toPx()
+                    drawSpriteFit(sprites.xmasPineCorner, logoLeft - 4.dp.toPx(), logoTop - 4.dp.toPx(), pSz, pSz * 0.92f, sAlpha)
+                }
+                val flarePulse = 0.65f + 0.35f * ((sin((timeSec * 2.4).toDouble()) + 1.0) * 0.5).toFloat()
+                if (sprites.nyFlare != null) {
+                    val fSz = 14.dp.toPx()
+                    drawSpriteFit(sprites.nyFlare, logoRight - fSz * 0.45f, logoTop - fSz * 0.45f, fSz, fSz, sAlpha * flarePulse)
+                } else {
+                    drawStar4Crisp(Offset(logoRight - 2.dp.toPx(), logoTop + 2.dp.toPx()), 4.2.dp.toPx(), Color(0xFFFFE082))
+                }
             }
             CommemorativeEvent.NEW_YEAR -> {
                 drawRoundRect(
-                    brush = Brush.linearGradient(listOf(Color(0xFFFFD700).copy(alpha = 0.60f), Color(0xFFE8EEF9).copy(alpha = 0.45f))),
+                    brush = Brush.linearGradient(listOf(Color(0xFFFFD700).copy(alpha = 0.74f), Color(0xFFE8EEF9).copy(alpha = 0.56f))),
                     topLeft = iconTopLeft,
                     size = iconRect,
                     cornerRadius = logoCorner,
-                    style = Stroke(width = 1.2.dp.toPx())
+                    style = Stroke(width = 1.4.dp.toPx())
                 )
-                drawStar4Crisp(Offset(logoRight - 2.dp.toPx(), logoTop + 2.dp.toPx()), 4.6.dp.toPx(), Color(0xFFFFD700).copy(alpha = 0.96f))
-                drawStar4Crisp(Offset(logoLeft + 2.dp.toPx(), logoBottom - 2.dp.toPx()), 3.4.dp.toPx(), Color(0xFFE8EEF9).copy(alpha = 0.90f))
+                AmbientFxEngine.run {
+                    drawStarSparkleCluster(
+                        points = listOf(Offset(logoRight - 2.dp.toPx(), logoTop + 2.dp.toPx()), Offset(logoLeft + 2.dp.toPx(), logoBottom - 2.dp.toPx())),
+                        timeSec = timeSec,
+                        alpha = sAlpha,
+                        radiusDp = 4.6f
+                    )
+                }
             }
             CommemorativeEvent.EASTER -> {
                 drawRoundRect(
-                    color = Color(0xFFE1BEE7).copy(alpha = 0.55f),
+                    color = Color(0xFFE1BEE7).copy(alpha = 0.60f),
                     topLeft = iconTopLeft,
                     size = iconRect,
                     cornerRadius = logoCorner,
-                    style = Stroke(width = 1.2.dp.toPx())
+                    style = Stroke(width = 1.3.dp.toPx())
                 )
-                drawMicroBlossom(Offset(logoRight - 2.dp.toPx(), logoTop + 2.dp.toPx()), 3.6.dp.toPx(), Color(0xFFE1BEE7).copy(alpha = 0.92f), Color(0xFFFFF59D))
+                val sz = 16.dp.toPx()
+                drawSpriteFit(sprites.easterCorner, logoRight - sz + 3.dp.toPx(), logoTop - 3.dp.toPx(), sz, sz, sAlpha, flipX = true)
             }
             CommemorativeEvent.CARNIVAL -> {
                 drawRoundRect(
-                    brush = Brush.horizontalGradient(listOf(Color(0xFFFFCA28).copy(alpha = 0.60f), Color(0xFFEC407A).copy(alpha = 0.50f), Color(0xFF26C6DA).copy(alpha = 0.60f))),
+                    brush = Brush.horizontalGradient(listOf(Color(0xFFFFCA28).copy(alpha = 0.65f), Color(0xFFEC407A).copy(alpha = 0.55f), Color(0xFF26C6DA).copy(alpha = 0.65f))),
                     topLeft = iconTopLeft,
                     size = iconRect,
                     cornerRadius = logoCorner,
-                    style = Stroke(width = 1.2.dp.toPx())
+                    style = Stroke(width = 1.3.dp.toPx())
                 )
-                drawStar4Crisp(Offset(logoRight - 2.dp.toPx(), logoTop + 2.dp.toPx()), 4.0.dp.toPx(), Color(0xFFFFCA28).copy(alpha = 0.94f))
+                val sz = 16.dp.toPx()
+                drawSpriteFit(sprites.carnivalFoilCorner, logoRight - sz + 3.dp.toPx(), logoTop - 3.dp.toPx(), sz, sz, sAlpha, flipX = true)
             }
             CommemorativeEvent.FESTA_JUNINA -> {
                 drawRoundRect(
-                    color = Color(0xFFFFAB40).copy(alpha = 0.58f),
+                    color = Color(0xFFFFAB40).copy(alpha = 0.62f),
                     topLeft = iconTopLeft,
                     size = iconRect,
                     cornerRadius = logoCorner,
-                    style = Stroke(width = 1.2.dp.toPx())
+                    style = Stroke(width = 1.3.dp.toPx())
                 )
-                drawStar4Crisp(Offset(logoRight - 2.dp.toPx(), logoTop + 2.dp.toPx()), 4.0.dp.toPx(), Color(0xFFFFCA28).copy(alpha = 0.94f))
+                val bw = 28.dp.toPx()
+                drawSpriteFit(sprites.juninaBunting, cx - bw * 0.5f, logoTop - 4.dp.toPx(), bw, bw * 0.29f, sAlpha)
             }
             CommemorativeEvent.NONE -> Unit
         }
     }
 }
 
-// ── 4. Pôsteres Focados (Resposta cinematográfica ao foco D-Pad nas quinas) ──
+// ── 3B. Moldura Global de Tela (Para telas sem TopNav) ───────────────────────
+
+/**
+ * Moldura ambiental para telas sem TopNav (Splash, Login, Perfis, Plataformas Filmes/Séries, Detalhes).
+ * Ancora decorações orgânicas exclusivamente nos cantos superiores externos do viewport para manter
+ * áreas centrais, botões de ação, campos de login, avatares e sinopses 100% livres e legíveis.
+ */
+fun DrawScope.drawViewportEdgeSurfaceTrim(
+    plan: AmbientVisualPlan,
+    sprites: AmbientSpriteSet,
+    policyAlpha: Float,
+    pulse: Float,
+    timeSec: Float = pulse * 3.6f,
+    frostProgress: Float = 1f
+) {
+    if (!plan.effectsActive || policyAlpha <= 0.02f) return
+    val w = size.width
+    val mult = (plan.effectiveMultiplier * policyAlpha).coerceIn(0.35f, 1.25f)
+    val sAlpha = (0.90f * mult).coerceIn(0f, 0.96f)
+    val cornerSz = 42.dp.toPx()
+    val stripW = (w * 0.14f).coerceIn(110.dp.toPx(), 165.dp.toPx())
+
+    when {
+        plan.frostBorderActive -> {
+            val fp = frostProgress.coerceIn(0f, 1f)
+            if (fp > 0.02f) {
+                AmbientFxEngine.run {
+                    drawSculptedIcicles(8.dp.toPx(), stripW, 0f, 20.dp.toPx() * fp, 5, sAlpha * fp, timeSec, seed = 61)
+                    drawSculptedIcicles(w - stripW, w - 8.dp.toPx(), 0f, 20.dp.toPx() * fp, 5, sAlpha * fp, timeSec, seed = 67)
+                }
+                drawSpriteFit(sprites.frostCorner, -2.dp.toPx(), -2.dp.toPx(), cornerSz, cornerSz * 0.68f, sAlpha * fp)
+                drawSpriteFit(sprites.frostCorner, w - cornerSz + 2.dp.toPx(), -2.dp.toPx(), cornerSz, cornerSz * 0.68f, sAlpha * fp, flipX = true)
+            }
+        }
+
+        plan.rainDropsAccentActive -> {
+            AmbientFxEngine.run {
+                drawDrippingWaterEdge(
+                    topLeft = Offset(8.dp.toPx(), -14.dp.toPx()),
+                    boxSize = Size(stripW, 18.dp.toPx()),
+                    cornerRadiusPx = 6.dp.toPx(),
+                    timeSec = timeSec,
+                    intensity = mult,
+                    dropCount = 3,
+                    maxFallDp = 18f,
+                    seed = 71
+                )
+                drawDrippingWaterEdge(
+                    topLeft = Offset(w - stripW - 8.dp.toPx(), -14.dp.toPx()),
+                    boxSize = Size(stripW, 18.dp.toPx()),
+                    cornerRadiusPx = 6.dp.toPx(),
+                    timeSec = timeSec,
+                    intensity = mult,
+                    dropCount = 3,
+                    maxFallDp = 18f,
+                    seed = 79
+                )
+            }
+        }
+
+        plan.springPetalsAccentActive -> {
+            drawSpriteFit(sprites.springBlossomCorner, -2.dp.toPx(), -2.dp.toPx(), cornerSz, cornerSz, sAlpha)
+            drawSpriteFit(sprites.springBlossomCorner, w - cornerSz + 2.dp.toPx(), -2.dp.toPx(), cornerSz, cornerSz, sAlpha, flipX = true)
+        }
+
+        plan.autumnLeavesAccentActive -> {
+            drawSpriteFit(sprites.autumnLeafCorner, -2.dp.toPx(), -2.dp.toPx(), cornerSz, cornerSz, sAlpha)
+            drawSpriteFit(sprites.autumnLeafCorner, w - cornerSz + 2.dp.toPx(), -2.dp.toPx(), cornerSz, cornerSz, sAlpha, flipX = true)
+        }
+    }
+
+    val hAlpha = ((if (plan.holidaySubtleOnly) 0.72f else 0.94f) * mult).coerceIn(0f, 0.96f)
+    when (plan.activeHoliday) {
+        CommemorativeEvent.CHRISTMAS -> {
+            val ledPulseL = 0.58f + 0.42f * ((sin(pulse * 2.0 * PI) + 1.0) * 0.5).toFloat()
+            val ledPulseR = 0.58f + 0.42f * ((sin(pulse * 2.0 * PI + 1.4) + 1.0) * 0.5).toFloat()
+            drawSpriteFit(sprites.xmasPineEdge, 8.dp.toPx(), -5.dp.toPx(), stripW * 0.85f, 22.dp.toPx(), hAlpha)
+            drawSpriteFit(sprites.xmasPineEdge, w - stripW * 0.85f - 8.dp.toPx(), -5.dp.toPx(), stripW * 0.85f, 22.dp.toPx(), hAlpha, flipX = true)
+            drawSpriteFit(sprites.xmasPineCorner, -4.dp.toPx(), -4.dp.toPx(), cornerSz, cornerSz * 0.92f, hAlpha)
+            drawSpriteFit(sprites.xmasPineCorner, w - cornerSz + 4.dp.toPx(), -4.dp.toPx(), cornerSz, cornerSz * 0.92f, hAlpha, flipX = true)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFFFFE082).copy(alpha = (0.58f * ledPulseL * hAlpha).coerceIn(0f, 1f)), Color.Transparent),
+                    center = Offset(28.dp.toPx(), 12.dp.toPx()),
+                    radius = 16.dp.toPx()
+                ),
+                radius = 16.dp.toPx(),
+                center = Offset(28.dp.toPx(), 12.dp.toPx())
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFFFFE082).copy(alpha = (0.58f * ledPulseR * hAlpha).coerceIn(0f, 1f)), Color.Transparent),
+                    center = Offset(w - 28.dp.toPx(), 12.dp.toPx()),
+                    radius = 16.dp.toPx()
+                ),
+                radius = 16.dp.toPx(),
+                center = Offset(w - 28.dp.toPx(), 12.dp.toPx())
+            )
+        }
+        CommemorativeEvent.NEW_YEAR -> {
+            val shimmer = 0.70f + 0.30f * ((sin(pulse * 2.0 * PI) + 1.0) * 0.5).toFloat()
+            drawSpriteFit(sprites.nyFlare, 6.dp.toPx(), 4.dp.toPx(), 26.dp.toPx(), 26.dp.toPx(), hAlpha * shimmer)
+            drawSpriteFit(sprites.nyFlare, w - 32.dp.toPx(), 4.dp.toPx(), 26.dp.toPx(), 26.dp.toPx(), hAlpha * shimmer)
+        }
+        CommemorativeEvent.EASTER -> {
+            drawSpriteFit(sprites.easterCorner, -2.dp.toPx(), -2.dp.toPx(), cornerSz, cornerSz, hAlpha)
+            drawSpriteFit(sprites.easterCorner, w - cornerSz + 2.dp.toPx(), -2.dp.toPx(), cornerSz, cornerSz, hAlpha, flipX = true)
+        }
+        CommemorativeEvent.CARNIVAL -> {
+            drawSpriteFit(sprites.carnivalFoilCorner, -2.dp.toPx(), -2.dp.toPx(), cornerSz, cornerSz, hAlpha)
+            drawSpriteFit(sprites.carnivalFoilCorner, w - cornerSz + 2.dp.toPx(), -2.dp.toPx(), cornerSz, cornerSz, hAlpha, flipX = true)
+        }
+        CommemorativeEvent.FESTA_JUNINA -> {
+            val bw = 90.dp.toPx()
+            drawSpriteFit(sprites.juninaBunting, 8.dp.toPx(), -2.dp.toPx(), bw, bw * 0.29f, hAlpha)
+            drawSpriteFit(sprites.juninaBunting, w - bw - 8.dp.toPx(), -2.dp.toPx(), bw, bw * 0.29f, hAlpha, flipX = true)
+        }
+        CommemorativeEvent.NONE -> Unit
+    }
+}
+
+// ── 4. Pôsteres e Cards Focados (Resposta V4 ao foco D-Pad nas quinas) ───────
 
 fun Modifier.ambientPosterDecoration(
     plan: AmbientVisualPlan,
     isFocused: Boolean,
     cornerRadiusDp: Float = 12f,
-    focusProgress: Float = 1f
+    focusProgress: Float = 1f,
+    sprites: AmbientSpriteSet = AmbientSpriteSet.EMPTY,
+    pulse: Float = 0.5f,
+    timeState: State<Float>? = null,
+    frostState: State<Float>? = null
 ): Modifier {
     val p = focusProgress.coerceIn(0f, 1f)
     if ((!isFocused && p <= 0.01f) || !plan.effectsActive) return this
-    val mult = plan.effectiveMultiplier.coerceIn(0.55f, 1.20f) * p
+    val mult = plan.effectiveMultiplier.coerceIn(0.55f, 1.35f) * p
+    val sAlpha = (0.96f * mult).coerceIn(0f, 0.98f)
     return this.drawWithContent {
         drawContent()
+        val timeSec = timeState?.value ?: (pulse * 3.6f)
+        val frostP = (p * (frostState?.value ?: 1f)).coerceIn(0f, 1f)
+        val w = size.width
+        val h = size.height
+        val r = cornerRadiusDp.dp.toPx()
+        val corner = CornerRadius(r, r)
+        val cSz = (minOf(w, h) * 0.24f).coerceIn(22.dp.toPx(), 32.dp.toPx())
+
+        when {
+            plan.frostBorderActive -> {
+                AmbientFxEngine.run {
+                    drawRealisticFrostBorder(
+                        topLeft = Offset.Zero,
+                        boxSize = Size(w, h),
+                        cornerRadiusPx = r,
+                        freezeProgress = frostP,
+                        timeSec = timeSec,
+                        intensity = plan.effectiveMultiplier.coerceIn(0.75f, 1.35f) * 1.12f,
+                        seed = 29,
+                        icicleMaxLenDp = 15f,
+                        icicleDensity = 13,
+                        drawBottomIcicles = true,
+                        drawFourSidesCrust = true,
+                        compactSurface = false
+                    )
+                }
+            }
+
+            plan.rainDropsAccentActive -> {
+                AmbientFxEngine.run {
+                    drawDrippingWaterEdge(
+                        topLeft = Offset.Zero,
+                        boxSize = Size(w, h),
+                        cornerRadiusPx = r,
+                        timeSec = timeSec,
+                        intensity = mult,
+                        dropCount = 6,
+                        maxFallDp = 19f,
+                        seed = 37
+                    )
+                }
+            }
+
+            plan.springPetalsAccentActive -> {
+                drawRoundRect(
+                    brush = Brush.verticalGradient(listOf(Color(0xFFF48FB1).copy(alpha = (0.50f * mult).coerceAtMost(0.66f)), Color.Transparent)),
+                    cornerRadius = corner,
+                    style = Stroke(width = 1.5.dp.toPx())
+                )
+                drawSpriteFit(sprites.springBlossomCorner, w - cSz + 3.dp.toPx(), -3.dp.toPx(), cSz, cSz, sAlpha, flipX = true)
+                drawSpriteFit(sprites.springBlossomCorner, -3.dp.toPx(), h - cSz + 3.dp.toPx(), cSz * 0.78f, cSz * 0.78f, sAlpha * 0.88f, flipY = true)
+            }
+
+            plan.autumnLeavesAccentActive -> {
+                drawRoundRect(
+                    brush = Brush.verticalGradient(listOf(Color(0xFFFFA726).copy(alpha = (0.50f * mult).coerceAtMost(0.66f)), Color.Transparent)),
+                    cornerRadius = corner,
+                    style = Stroke(width = 1.5.dp.toPx())
+                )
+                drawSpriteFit(sprites.autumnLeafCorner, w - cSz + 3.dp.toPx(), -3.dp.toPx(), cSz, cSz, sAlpha, flipX = true)
+                drawSpriteFit(sprites.autumnLeafCorner, -3.dp.toPx(), h - cSz + 3.dp.toPx(), cSz * 0.82f, cSz * 0.82f, sAlpha * 0.88f, flipY = true)
+            }
+
+            plan.warmGlowAccentActive -> {
+                drawRoundRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color(0xFFFFE082).copy(alpha = (0.52f * mult).coerceAtMost(0.70f)), Color.Transparent)
+                    ),
+                    cornerRadius = corner,
+                    style = Stroke(width = 1.6.dp.toPx())
+                )
+            }
+        }
+
+        // Toque comemorativo sutil no contorno do pôster focado (respeita composição limpa)
+        when (plan.activeHoliday) {
+            CommemorativeEvent.CHRISTMAS -> {
+                drawRoundRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color(0xFFFFE082).copy(alpha = (0.78f * mult).coerceAtMost(0.92f)),
+                            Color(0xFFFFB300).copy(alpha = (0.35f * mult).coerceAtMost(0.50f)),
+                            Color(0xFFFFD54F).copy(alpha = (0.68f * mult).coerceAtMost(0.82f))
+                        )
+                    ),
+                    cornerRadius = corner,
+                    style = Stroke(width = 2.0.dp.toPx())
+                )
+                // Camada macia de neve assentada em cima do card focado (como no pôster Percy Jackson)
+                drawCardSnowCap(w * 0.06f, w * 0.94f, -1.dp.toPx(), 7.5.dp.toPx(), sAlpha, seed = 17, warmGoldTint = true)
+                val sprig = sprites.xmasPineconeSprig ?: sprites.xmasPineCorner
+                drawSpriteFit(sprig, w - cSz * 0.95f + 5.dp.toPx(), h - cSz * 1.05f + 5.dp.toPx(), cSz * 0.95f, cSz * 1.05f, sAlpha)
+                val flarePulse = 0.65f + 0.35f * ((sin(timeSec * 2.1) + 1.0) * 0.5).toFloat()
+                if (sprites.nyFlare != null) {
+                    drawSpriteFit(sprites.nyFlare, -8.dp.toPx(), -8.dp.toPx(), 19.dp.toPx(), 19.dp.toPx(), sAlpha * flarePulse)
+                }
+            }
+            CommemorativeEvent.NEW_YEAR -> {
+                drawRoundRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color(0xFFFFD700).copy(alpha = (0.78f * mult).coerceAtMost(0.92f)),
+                            Color(0xFFFFF8E1).copy(alpha = (0.52f * mult).coerceAtMost(0.70f)),
+                            Color(0xFFFFD700).copy(alpha = (0.72f * mult).coerceAtMost(0.88f))
+                        )
+                    ),
+                    cornerRadius = corner,
+                    style = Stroke(width = 2.0.dp.toPx())
+                )
+                AmbientFxEngine.run {
+                    drawStarSparkleCluster(
+                        points = listOf(Offset(w - 8.dp.toPx(), 8.dp.toPx()), Offset(8.dp.toPx(), h - 8.dp.toPx())),
+                        timeSec = timeSec,
+                        alpha = sAlpha,
+                        radiusDp = 6.0f
+                    )
+                }
+                val flarePulse = 0.68f + 0.32f * ((sin(timeSec * 2.4) + 1.0) * 0.5).toFloat()
+                if (sprites.nyFlare != null) {
+                    drawSpriteFit(sprites.nyFlare, w - 12.dp.toPx(), -9.dp.toPx(), 21.dp.toPx(), 21.dp.toPx(), sAlpha * flarePulse)
+                    drawSpriteFit(sprites.nyFlare, -8.dp.toPx(), h - 11.dp.toPx(), 18.dp.toPx(), 18.dp.toPx(), sAlpha * 0.92f * flarePulse)
+                } else {
+                    drawStar4Crisp(Offset(w - 9.dp.toPx(), 9.dp.toPx()), 5.2.dp.toPx(), Color(0xFFFFE082).copy(alpha = (sAlpha * flarePulse).coerceIn(0f, 1f)))
+                }
+            }
+            CommemorativeEvent.CARNIVAL -> {
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        listOf(
+                            Color(0xFFFFCA28).copy(alpha = (0.60f * mult).coerceIn(0f, 1f)),
+                            Color(0xFFEC407A).copy(alpha = (0.50f * mult).coerceIn(0f, 1f)),
+                            Color(0xFF26C6DA).copy(alpha = (0.60f * mult).coerceIn(0f, 1f))
+                        )
+                    ),
+                    cornerRadius = corner,
+                    style = Stroke(width = 1.7.dp.toPx())
+                )
+                drawSpriteFit(sprites.carnivalFoilCorner, -3.dp.toPx(), -3.dp.toPx(), cSz, cSz, sAlpha)
+                drawSpriteFit(sprites.carnivalFoilCorner, w - cSz + 3.dp.toPx(), h - cSz + 3.dp.toPx(), cSz * 0.85f, cSz * 0.85f, sAlpha, flipX = true, flipY = true)
+            }
+            CommemorativeEvent.EASTER -> {
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        listOf(
+                            Color(0xFFE1BEE7).copy(alpha = (0.54f * mult).coerceIn(0f, 1f)),
+                            Color(0xFFB3E5FC).copy(alpha = (0.54f * mult).coerceIn(0f, 1f))
+                        )
+                    ),
+                    cornerRadius = corner,
+                    style = Stroke(width = 1.6.dp.toPx())
+                )
+                drawSpriteFit(sprites.easterCorner, -3.dp.toPx(), -3.dp.toPx(), cSz, cSz, sAlpha)
+                drawSpriteFit(sprites.easterCorner, w - cSz + 3.dp.toPx(), h - cSz + 3.dp.toPx(), cSz * 0.85f, cSz * 0.85f, sAlpha, flipX = true, flipY = true)
+            }
+            CommemorativeEvent.FESTA_JUNINA -> {
+                drawRoundRect(
+                    brush = Brush.verticalGradient(listOf(Color(0xFFFFAB40).copy(alpha = (0.56f * mult).coerceIn(0f, 1f)), Color.Transparent)),
+                    cornerRadius = corner,
+                    style = Stroke(width = 1.6.dp.toPx())
+                )
+                val bw = (w * 0.56f).coerceAtMost(58.dp.toPx())
+                drawSpriteFit(sprites.juninaBunting, w - bw - 4.dp.toPx(), -2.dp.toPx(), bw, bw * 0.29f, sAlpha)
+            }
+            CommemorativeEvent.NONE -> Unit
+        }
+    }
+}
+
+/**
+ * ── 5. Acabamento Leve em TODOS os Cards Não-Focados ("efeito em cima das caixas") ──
+ * Renderizado puramente em Canvas (zero alocação de bitmap extra) para garantir 60fps mesmo no MXQ Pro 1 GB.
+ */
+fun Modifier.ambientCardIdleDecoration(
+    plan: AmbientVisualPlan,
+    cornerRadiusDp: Float = 12f,
+    timeState: State<Float>? = null,
+    frostState: State<Float>? = null
+): Modifier {
+    if (!plan.effectsActive) return this
+    val mult = plan.effectiveMultiplier.coerceIn(0.45f, 1.25f)
+    return this.drawWithContent {
+        drawContent()
+        val timeSec = timeState?.value ?: 0f
+        val frostP = frostState?.value ?: 1f
         val w = size.width
         val h = size.height
         val r = cornerRadiusDp.dp.toPx()
@@ -787,138 +1125,113 @@ fun Modifier.ambientPosterDecoration(
 
         when {
             plan.frostBorderActive -> {
-                // Acabamento frio translúcido acompanhando a moldura arredondada do pôster focado
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFFF2FAFF).copy(alpha = (0.72f * mult).coerceAtMost(0.86f)),
-                            Color(0xFF81D4FA).copy(alpha = (0.28f * mult).coerceAtMost(0.40f)),
-                            Color.Transparent
-                        )
-                    ),
-                    cornerRadius = corner,
-                    style = Stroke(width = 1.8.dp.toPx())
-                )
-                // Crosta orgânica fina aderida à borda superior (sem tampar capa/título)
-                drawOrganicFrostEdge(w * 0.12f, w * 0.88f, 1.dp.toPx(), 5.5.dp.toPx(), mult, seed = 3)
-                // Cristal dendrítico delicado na quina superior direita + micro-cristal na quina superior esquerda
-                drawDendriticCrystal(Offset(w - 9.dp.toPx(), 9.dp.toPx()), 5.2.dp.toPx(), Color(0xFFF0FAFF).copy(alpha = (0.94f * p)))
-                drawDendriticCrystal(Offset(9.dp.toPx(), 9.dp.toPx()), 3.6.dp.toPx(), Color(0xFFB3E5FC).copy(alpha = (0.82f * p)))
+                AmbientFxEngine.run {
+                    drawRealisticFrostBorder(
+                        topLeft = Offset.Zero,
+                        boxSize = Size(w, h),
+                        cornerRadiusPx = r,
+                        freezeProgress = frostP,
+                        timeSec = timeSec,
+                        intensity = mult * 0.96f,
+                        seed = 5,
+                        icicleMaxLenDp = 10f,
+                        icicleDensity = 5,
+                        drawBottomIcicles = true,
+                        drawFourSidesCrust = false,
+                        compactSurface = true
+                    )
+                }
             }
-
             plan.rainDropsAccentActive -> {
-                // Acabamento de brilho úmido na borda superior + 3 microgotas refratadas
                 drawRoundRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xFFB3E5FC).copy(alpha = (0.58f * mult).coerceAtMost(0.74f)),
-                            Color(0xFF29B6F6).copy(alpha = (0.16f * mult).coerceAtMost(0.24f)),
+                            Color(0xFFC4EEFF).copy(alpha = (0.58f * mult).coerceAtMost(0.72f)),
+                            Color(0xFF29B6F6).copy(alpha = (0.20f * mult).coerceAtMost(0.32f)),
                             Color.Transparent
                         ),
                         startY = 0f,
-                        endY = h * 0.35f
-                    ),
-                    cornerRadius = corner,
-                    style = Stroke(width = 1.6.dp.toPx())
-                )
-                drawRefractedDewDrop(Offset(w * 0.22f, 4.dp.toPx()), 2.3.dp.toPx(), alpha = 0.90f * p)
-                drawRefractedDewDrop(Offset(w * 0.56f, 3.dp.toPx()), 1.9.dp.toPx(), alpha = 0.86f * p)
-                drawRefractedDewDrop(Offset(w * 0.84f, 5.dp.toPx()), 2.4.dp.toPx(), alpha = 0.90f * p)
-            }
-
-            plan.springPetalsAccentActive -> {
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        listOf(Color(0xFFF48FB1).copy(alpha = 0.45f * mult), Color.Transparent)
+                        endY = h * 0.50f
                     ),
                     cornerRadius = corner,
                     style = Stroke(width = 1.4.dp.toPx())
                 )
-                drawMicroBlossom(Offset(w - 9.dp.toPx(), 9.dp.toPx()), 4.6.dp.toPx(), Color(0xFFF48FB1).copy(alpha = 0.90f * p), Color(0xFFFFF59D).copy(alpha = 0.92f * p))
-                drawMicroBlossom(Offset(w - 19.dp.toPx(), 5.dp.toPx()), 3.0.dp.toPx(), Color(0xFFFCE4EC).copy(alpha = 0.82f * p), Color(0xFFFFD54F).copy(alpha = 0.90f * p))
             }
-
             plan.autumnLeavesAccentActive -> {
                 drawRoundRect(
+                    brush = Brush.verticalGradient(listOf(Color(0xFFFFA726).copy(alpha = (0.36f * mult).coerceAtMost(0.48f)), Color.Transparent)),
+                    cornerRadius = corner,
+                    style = Stroke(width = 1.1.dp.toPx())
+                )
+            }
+            plan.springPetalsAccentActive -> {
+                drawRoundRect(
+                    brush = Brush.verticalGradient(listOf(Color(0xFFF48FB1).copy(alpha = (0.36f * mult).coerceAtMost(0.48f)), Color.Transparent)),
+                    cornerRadius = corner,
+                    style = Stroke(width = 1.1.dp.toPx())
+                )
+            }
+            plan.warmGlowAccentActive -> {
+                drawRoundRect(
+                    brush = Brush.verticalGradient(listOf(Color(0xFFFFE082).copy(alpha = (0.36f * mult).coerceAtMost(0.48f)), Color.Transparent)),
+                    cornerRadius = corner,
+                    style = Stroke(width = 1.1.dp.toPx())
+                )
+            }
+        }
+
+        when (plan.activeHoliday) {
+            CommemorativeEvent.CHRISTMAS -> {
+                drawRoundRect(
                     brush = Brush.verticalGradient(
-                        listOf(Color(0xFFFFA726).copy(alpha = 0.45f * mult), Color.Transparent)
+                        colors = listOf(
+                            Color(0xFFFFE082).copy(alpha = (0.44f * mult).coerceAtMost(0.58f)),
+                            Color(0xFFFFB300).copy(alpha = (0.16f * mult).coerceAtMost(0.26f)),
+                            Color.Transparent
+                        ),
+                        startY = 0f,
+                        endY = h * 0.55f
                     ),
                     cornerRadius = corner,
-                    style = Stroke(width = 1.4.dp.toPx())
+                    style = Stroke(width = 1.25.dp.toPx())
                 )
-                drawNaturalLeaf(Offset(w - 11.dp.toPx(), 7.dp.toPx()), 10.dp.toPx(), 4.5.dp.toPx(), -26f, Color(0xFFFFB74D).copy(alpha = 0.90f * p))
-                drawNaturalLeaf(Offset(11.dp.toPx(), 7.dp.toPx()), 8.dp.toPx(), 3.8.dp.toPx(), 24f, Color(0xFFFF7043).copy(alpha = 0.84f * p))
+                drawCardSnowCap(w * 0.08f, w * 0.92f, -0.5.dp.toPx(), 4.dp.toPx(), mult * 0.78f, seed = 13, warmGoldTint = true)
             }
-
-            plan.activeHoliday == CommemorativeEvent.CHRISTMAS || plan.activeHoliday == CommemorativeEvent.NEW_YEAR -> {
+            CommemorativeEvent.NEW_YEAR -> {
                 drawRoundRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFFFFE082).copy(alpha = 0.56f * mult),
-                            Color.Transparent,
-                            Color(0xFFFFD54F).copy(alpha = 0.40f * mult)
+                    brush = Brush.horizontalGradient(
+                        listOf(
+                            Color(0xFFFFD700).copy(alpha = (0.44f * mult).coerceAtMost(0.58f)),
+                            Color(0xFFFFF8E1).copy(alpha = (0.28f * mult).coerceAtMost(0.40f)),
+                            Color(0xFFFFD700).copy(alpha = (0.44f * mult).coerceAtMost(0.58f))
                         )
                     ),
                     cornerRadius = corner,
-                    style = Stroke(width = 1.5.dp.toPx())
+                    style = Stroke(width = 1.2.dp.toPx())
                 )
-                drawStar4Crisp(Offset(w - 9.dp.toPx(), 9.dp.toPx()), 5.2.dp.toPx(), Color(0xFFFFE082).copy(alpha = 0.95f * p))
             }
-
-            plan.activeHoliday == CommemorativeEvent.CARNIVAL -> {
+            CommemorativeEvent.FESTA_JUNINA -> {
                 drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        listOf(Color(0xFFFFCA28).copy(alpha = 0.55f * mult), Color(0xFFEC407A).copy(alpha = 0.45f * mult), Color(0xFF26C6DA).copy(alpha = 0.55f * mult))
-                    ),
+                    brush = Brush.verticalGradient(listOf(Color(0xFFFFAB40).copy(alpha = 0.42f * mult), Color.Transparent)),
                     cornerRadius = corner,
-                    style = Stroke(width = 1.6.dp.toPx())
+                    style = Stroke(width = 1.1.dp.toPx())
                 )
-                drawStar4Crisp(Offset(w - 9.dp.toPx(), 9.dp.toPx()), 4.5.dp.toPx(), Color(0xFFFFCA28).copy(alpha = 0.92f * p))
             }
-
-            plan.activeHoliday == CommemorativeEvent.EASTER -> {
+            CommemorativeEvent.CARNIVAL -> {
                 drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        listOf(Color(0xFFE1BEE7).copy(alpha = 0.50f * mult), Color(0xFFB3E5FC).copy(alpha = 0.50f * mult))
-                    ),
+                    brush = Brush.horizontalGradient(listOf(Color(0xFFFFCA28).copy(alpha = 0.36f * mult), Color(0xFFEC407A).copy(alpha = 0.34f * mult), Color(0xFF26C6DA).copy(alpha = 0.36f * mult))),
                     cornerRadius = corner,
-                    style = Stroke(width = 1.5.dp.toPx())
+                    style = Stroke(width = 1.1.dp.toPx())
                 )
-                drawMicroBlossom(Offset(w - 9.dp.toPx(), 9.dp.toPx()), 4.2.dp.toPx(), Color(0xFFE1BEE7).copy(alpha = 0.90f * p), Color(0xFFFFF59D).copy(alpha = 0.92f * p))
             }
-
-            plan.activeHoliday == CommemorativeEvent.FESTA_JUNINA -> {
+            CommemorativeEvent.EASTER -> {
                 drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        listOf(Color(0xFFFFAB40).copy(alpha = 0.50f * mult), Color.Transparent)
-                    ),
+                    brush = Brush.horizontalGradient(listOf(Color(0xFFE1BEE7).copy(alpha = 0.38f * mult), Color(0xFFB3E5FC).copy(alpha = 0.38f * mult))),
                     cornerRadius = corner,
-                    style = Stroke(width = 1.5.dp.toPx())
-                )
-                val colors = listOf(Color(0xFFFF7043), Color(0xFFFFCA28), Color(0xFF26A69A))
-                for (i in 0 until 3) {
-                    val x = (w - 28.dp.toPx()) + i * 7.5.dp.toPx()
-                    val fp = Path().apply {
-                        moveTo(x, 2.dp.toPx())
-                        lineTo(x + 6.dp.toPx(), 2.dp.toPx())
-                        lineTo(x + 6.dp.toPx(), 8.5.dp.toPx())
-                        lineTo(x + 3.dp.toPx(), 6.dp.toPx())
-                        lineTo(x, 8.5.dp.toPx())
-                        close()
-                    }
-                    drawPath(fp, color = colors[i].copy(alpha = 0.88f * p))
-                }
-            }
-
-            plan.warmGlowAccentActive -> {
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        listOf(Color(0xFFFFE082).copy(alpha = 0.42f * mult), Color.Transparent)
-                    ),
-                    cornerRadius = corner,
-                    style = Stroke(width = 1.4.dp.toPx())
+                    style = Stroke(width = 1.1.dp.toPx())
                 )
             }
+            CommemorativeEvent.NONE -> Unit
         }
     }
 }

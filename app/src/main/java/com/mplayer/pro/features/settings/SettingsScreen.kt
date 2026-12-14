@@ -648,6 +648,45 @@ private fun SectionAparencia(dc: DynamicColorPalette) {
                 onClick = { WeatherManager.setHolidaysEnabled(!s.holidaysEnabled) }
             )
 
+            // Partículas atmosféricas independentes (permite manter apenas bordas/molduras)
+            DrawerItem(
+                label = "Partículas atmosféricas",
+                detail = if (masterOn && s.particlesEnabled) "Ativado (Bokeh / Gotas / Neve)" else "Somente molduras",
+                icon = Icons.Default.AutoAwesome,
+                accent = dc.focus,
+                toggle = true,
+                toggleChecked = masterOn && s.particlesEnabled,
+                enabled = masterOn,
+                onClick = { WeatherManager.setParticlesEnabled(!s.particlesEnabled) }
+            )
+
+            // Objetos decorativos 2.5D (Presentes, lanterna, taças, 2027, cristais)
+            DrawerItem(
+                label = "Objetos decorativos (Cenografia)",
+                detail = if (masterOn && s.scenographyEnabled) "Ativado (2.5D Global)" else "Desativado",
+                icon = Icons.Default.Celebration,
+                accent = dc.focus,
+                toggle = true,
+                toggleChecked = masterOn && s.scenographyEnabled,
+                enabled = masterOn,
+                onClick = { WeatherManager.setScenographyEnabled(!s.scenographyEnabled) }
+            )
+
+            // Ano configurável para o tema de Réveillon
+            DrawerItem(
+                label = "Ano da virada (Réveillon)",
+                detail = if (s.newYearTargetYear <= 0) "Auto (${weatherState.ambientPlan.newYearTargetYear})" else "${s.newYearTargetYear}",
+                icon = Icons.Default.Tune,
+                accent = dc.focus,
+                enabled = masterOn && s.scenographyEnabled,
+                onClick = {
+                    val options = listOf(2027, 2028, 2029, 0)
+                    val idx = options.indexOf(s.newYearTargetYear)
+                    val next = options[(idx + 1) % options.size]
+                    WeatherManager.setNewYearTargetYear(next)
+                }
+            )
+
             // Prévia / Teste determinístico de data comemorativa (quando datas comemorativas ativas)
             if (masterOn && s.holidaysEnabled) {
                 val holidayOptions = listOf<CommemorativeEvent?>(
@@ -673,9 +712,9 @@ private fun SectionAparencia(dc: DynamicColorPalette) {
                 )
             }
 
-            // Intensidade (Suave padrão; Intenso apenas quando hardware permitir)
+            // Intensidade (Suave padrão; Intenso apenas quando hardware permitir; Auto ajusta ao aparelho)
             val allowedIntensities = if (WeatherManager.isLowRamDevice && s.performanceProfile != PerformanceProfile.FULL) {
-                listOf(EffectIntensity.OFF, EffectIntensity.SUBTLE, EffectIntensity.NORMAL)
+                listOf(EffectIntensity.OFF, EffectIntensity.SUBTLE, EffectIntensity.NORMAL, EffectIntensity.AUTO)
             } else {
                 EffectIntensity.entries
             }
@@ -746,10 +785,13 @@ private fun SectionAparencia(dc: DynamicColorPalette) {
                     "SPRING" to "Primavera (Pétalas)",
                     "CHRISTMAS" to "Natal (Microiluminação + Logo)",
                     "NEW_YEAR" to "Ano-Novo (Ouro e Platina)",
+                    "GOLD" to "Partículas Douradas / Bokeh",
                     "EASTER" to "Páscoa (Pastel e Florais)",
                     "CARNIVAL" to "Carnaval (Prisma e Fitas)",
                     "FESTA_JUNINA" to "Festa Junina (Mini-Bandeirinhas)",
-                    "COMBO_RAIN_XMAS" to "Combo: Chuva + Natal (Sem Poluição)"
+                    "COMBO_RAIN_XMAS" to "Combo: Chuva + Natal (Sem Poluição)",
+                    "COMBO_FROST_XMAS" to "Combo: Geada + Natal",
+                    "COMBO_SUMMER_NY" to "Combo: Verão + Ano-Novo"
                 )
             }
             var devIdx by remember { mutableIntStateOf(0) }

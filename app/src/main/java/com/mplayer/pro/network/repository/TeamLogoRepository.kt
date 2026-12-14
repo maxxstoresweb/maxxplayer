@@ -145,6 +145,31 @@ class TeamLogoRepository {
     fun getLogoById(teamId: Int?): String? {
         return teamId?.let { logoCacheById[it]?.takeIf { it.isNotBlank() } }
     }
+
+    /**
+     * Registra escudos ja resolvidos externamente (ex.: Football-Data.org / Cloudinary)
+     * no cache em memoria, mantendo paridade entre Home e Live TV sem sobrescrever IDs.
+     */
+    fun registerResolvedLogos(logosByTeamName: Map<String, String>) {
+        if (logosByTeamName.isEmpty()) return
+        synchronized(logoCacheByName) {
+            logosByTeamName.forEach { (rawName, rawUrl) ->
+                val url = rawUrl.trim()
+                if (rawName.isBlank() || url.isBlank()) return@forEach
+                val canonical = TeamUtils.getCanonicalTeamName(rawName)
+                val keys = listOf(
+                    TeamUtils.normalizeTeamLookupText(rawName),
+                    TeamUtils.normalizeTeamLookupText(canonical),
+                    TeamUtils.normalizeTeamLookupText(rawName.replace("Futebol Clube", "").trim()),
+                    TeamUtils.normalizeTeamLookupText(rawName.replace("Clube de Regatas", "").trim())
+                ).filter { it.isNotBlank() }.distinct()
+                keys.forEach { key ->
+                    logoCacheByName[key] = url
+                    negativeCacheByKey.remove(key)
+                }
+            }
+        }
+    }
     
     fun getLogoByName(teamName: String): String? {
         val normalized = TeamUtils.normalizeTeamLookupText(teamName)

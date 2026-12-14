@@ -35,7 +35,12 @@ import com.mplayer.pro.core.branding.LocalDynamicColors
 import com.mplayer.pro.core.utils.SoundManager
 import com.mplayer.pro.ui.theme.TextSecondary
 import com.mplayer.pro.ui.theme.White
-import com.mplayer.pro.weather.WeatherManager
+import com.mplayer.pro.weather.LocalAmbientFrostState
+import com.mplayer.pro.weather.LocalAmbientPlan
+import com.mplayer.pro.weather.LocalAmbientPulse
+import com.mplayer.pro.weather.LocalAmbientSprites
+import com.mplayer.pro.weather.LocalAmbientTimeState
+import com.mplayer.pro.weather.ambientCardIdleDecoration
 import com.mplayer.pro.weather.ambientPosterDecoration
 
 /**
@@ -174,27 +179,42 @@ fun MaxxPoster(
             }
             .focusable()
     ) {
+        val ambientPlan = LocalAmbientPlan.current
         val ambientFocusAlpha by animateFloatAsState(
             targetValue = if (focused) 1f else 0f,
-            animationSpec = tween(durationMillis = 220),
+            animationSpec = tween(durationMillis = if (ambientPlan.frostBorderActive) 420 else 220),
             label = "posterAmbientFocus"
         )
-        val focusedAmbientPlan = if (focused || ambientFocusAlpha > 0.01f) {
-            WeatherManager.uiState.collectAsState().value.ambientPlan
+        val ambientSprites = if (ambientFocusAlpha > 0.01f && ambientPlan.effectsActive) {
+            LocalAmbientSprites.current
         } else {
             null
         }
+        val ambientPulse = LocalAmbientPulse.current
+        val ambientTimeState = LocalAmbientTimeState.current
+        val ambientFrostState = LocalAmbientFrostState.current
         Box(
             modifier = Modifier
                 .width(width)
                 .height(height)
                 .then(
-                    if (ambientFocusAlpha > 0.01f && focusedAmbientPlan != null) {
+                    if (ambientFocusAlpha > 0.01f) {
                         Modifier.ambientPosterDecoration(
-                            plan = focusedAmbientPlan,
+                            plan = ambientPlan,
                             isFocused = focused,
                             cornerRadiusDp = if (isRanked) 14f else 12f,
-                            focusProgress = ambientFocusAlpha
+                            focusProgress = ambientFocusAlpha,
+                            sprites = ambientSprites ?: com.mplayer.pro.weather.AmbientSpriteSet.EMPTY,
+                            pulse = ambientPulse,
+                            timeState = ambientTimeState,
+                            frostState = ambientFrostState
+                        )
+                    } else if (ambientPlan.effectsActive) {
+                        Modifier.ambientCardIdleDecoration(
+                            plan = ambientPlan,
+                            cornerRadiusDp = if (isRanked) 14f else 12f,
+                            timeState = ambientTimeState,
+                            frostState = ambientFrostState
                         )
                     } else {
                         Modifier

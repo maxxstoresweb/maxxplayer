@@ -84,6 +84,9 @@ object WeatherManager {
     private const val KEY_INTENSITY = "ambient_intensity"
     private const val KEY_PERF_PROFILE = "ambient_perf_profile"
     private const val KEY_REDUCE_ANIM = "ambient_reduce_animations"
+    private const val KEY_PARTICLES_ENABLED = "ambient_particles_enabled"
+    private const val KEY_SCENOGRAPHY_ENABLED = "ambient_scenography_enabled"
+    private const val KEY_NEW_YEAR_TARGET = "ambient_new_year_target"
     private const val MIN_REFRESH_INTERVAL_MS = 10L * 60L * 1000L
 
     val DEFAULT_CITIES = listOf(
@@ -249,6 +252,19 @@ object WeatherManager {
         updateSettings { it.copy(reduceAnimations = reduce) }
     }
 
+    fun setParticlesEnabled(enabled: Boolean) {
+        updateSettings { it.copy(particlesEnabled = enabled) }
+    }
+
+    fun setScenographyEnabled(enabled: Boolean) {
+        updateSettings { it.copy(scenographyEnabled = enabled) }
+    }
+
+    fun setNewYearTargetYear(year: Int) {
+        val safeYear = if (year <= 0) 0 else year.coerceIn(2025, 2099)
+        updateSettings { it.copy(newYearTargetYear = safeYear) }
+    }
+
     fun restoreDefaultSettings() {
         deterministicDateOverride = null
         val defaults = AmbientSettings()
@@ -316,6 +332,7 @@ object WeatherManager {
                     seasonsEnabled = true,
                     manualSeasonOverride = Season.WINTER,
                     manualHolidayOverride = CommemorativeEvent.NONE,
+                    scenographyEnabled = true,
                     intensity = EffectIntensity.NORMAL
                 )
             }
@@ -361,10 +378,12 @@ object WeatherManager {
                     manualSeasonOverride = null,
                     holidaysEnabled = true,
                     manualHolidayOverride = CommemorativeEvent.CHRISTMAS,
+                    particlesEnabled = true,
+                    scenographyEnabled = true,
                     intensity = EffectIntensity.NORMAL
                 )
             }
-            "NEW_YEAR" -> updateSettings {
+            "NEW_YEAR", "GOLD", "GOLD_PARTICLES" -> updateSettings {
                 it.copy(
                     masterEnabled = true,
                     weatherMode = WeatherEffectMode.OFF,
@@ -373,6 +392,8 @@ object WeatherManager {
                     manualSeasonOverride = null,
                     holidaysEnabled = true,
                     manualHolidayOverride = CommemorativeEvent.NEW_YEAR,
+                    particlesEnabled = true,
+                    scenographyEnabled = true,
                     intensity = EffectIntensity.NORMAL
                 )
             }
@@ -423,6 +444,45 @@ object WeatherManager {
                     manualHolidayOverride = CommemorativeEvent.CHRISTMAS,
                     intensity = EffectIntensity.NORMAL
                 )
+            }
+            "COMBO_FROST_XMAS" -> updateSettings {
+                it.copy(
+                    masterEnabled = true,
+                    weatherMode = WeatherEffectMode.MANUAL,
+                    manualCondition = AtmosphericCondition.FROST,
+                    seasonsEnabled = true,
+                    manualSeasonOverride = Season.WINTER,
+                    holidaysEnabled = true,
+                    manualHolidayOverride = CommemorativeEvent.CHRISTMAS,
+                    intensity = EffectIntensity.NORMAL
+                )
+            }
+            "COMBO_SUMMER_NY" -> updateSettings {
+                it.copy(
+                    masterEnabled = true,
+                    weatherMode = WeatherEffectMode.MANUAL,
+                    manualCondition = AtmosphericCondition.SUNNY,
+                    seasonsEnabled = true,
+                    manualSeasonOverride = Season.SUMMER,
+                    holidaysEnabled = true,
+                    manualHolidayOverride = CommemorativeEvent.NEW_YEAR,
+                    intensity = EffectIntensity.NORMAL
+                )
+            }
+            "OFF" -> updateSettings {
+                it.copy(masterEnabled = false)
+            }
+            "INTENSITY_SUBTLE" -> updateSettings {
+                it.copy(masterEnabled = true, intensity = EffectIntensity.SUBTLE)
+            }
+            "INTENSITY_NORMAL" -> updateSettings {
+                it.copy(masterEnabled = true, intensity = EffectIntensity.NORMAL)
+            }
+            "INTENSITY_INTENSE" -> updateSettings {
+                it.copy(masterEnabled = true, intensity = EffectIntensity.INTENSE)
+            }
+            "INTENSITY_AUTO" -> updateSettings {
+                it.copy(masterEnabled = true, intensity = EffectIntensity.AUTO)
             }
         }
     }
@@ -623,6 +683,17 @@ object WeatherManager {
             val cal = Calendar.getInstance()
             Triple(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
         }
+        val nowCal = Calendar.getInstance()
+        val nyTurnWindow = if (deterministicDateOverride != null) {
+            (month == 12 && day == 31) || (month == 1 && day == 1)
+        } else {
+            AmbientCalendarEngine.isNewYearTurnWindow(
+                month,
+                day,
+                nowCal.get(Calendar.HOUR_OF_DAY),
+                nowCal.get(Calendar.MINUTE)
+            )
+        }
         val detectedSeason = AmbientCalendarEngine.resolveSeason(month, day, state.city.lat)
         val detectedHoliday = AmbientCalendarEngine.resolveCommemorativeEvent(year, month, day, state.city.countryCode)
 
@@ -636,6 +707,10 @@ object WeatherManager {
             EffectIntensity.NORMAL
         } else {
             settings.intensity
+        }
+        val intensityMult = when (effectiveIntensity) {
+            EffectIntensity.AUTO -> if (isEco) 0.78f else 1.05f
+            else -> effectiveIntensity.multiplier
         }
 
         if (!settings.masterEnabled || effectiveIntensity == EffectIntensity.OFF) {
@@ -724,8 +799,12 @@ object WeatherManager {
             null -> if (activeHoliday != CommemorativeEvent.NONE) (if (isEco) 8 else 14) else 0
         }
         val animScale = if (settings.reduceAnimations) 0.45f else 1.0f
-        val maxParticles = (baseMaxParticles * effectiveIntensity.multiplier * animScale).toInt()
-            .let { if (hasAnyVisualEffect) it.coerceAtLeast(6) else 0 }
+        val maxParticles = if (!settings.particlesEnabled) {
+            0
+        } else {
+            (baseMaxParticles * intensityMult * animScale).toInt()
+                .let { if (hasAnyVisualEffect) it.coerceAtLeast(6) else 0 }
+        }
 
         val tint = when {
             isRain -> Color(0xFF4FC3F7)
@@ -742,6 +821,13 @@ object WeatherManager {
             settings.manualSeasonOverride?.let { add(it.label) }
             settings.manualHolidayOverride?.takeIf { it != CommemorativeEvent.NONE }?.let { add(it.label) }
         }
+        val calNow = Calendar.getInstance()
+        val resolvedNewYearYear = if (settings.newYearTargetYear > 0) {
+            settings.newYearTargetYear
+        } else {
+            val curYear = calNow.get(Calendar.YEAR)
+            if (calNow.get(Calendar.MONTH) == Calendar.DECEMBER) curYear + 1 else curYear
+        }
 
         return state.copy(
             detectedSeason = detectedSeason,
@@ -757,13 +843,18 @@ object WeatherManager {
                 warmGlowAccentActive = warmGlow,
                 springPetalsAccentActive = springPetals,
                 autumnLeavesAccentActive = autumnLeaves,
-                effectiveMultiplier = effectiveIntensity.multiplier,
+                effectiveMultiplier = intensityMult,
                 maxParticles = maxParticles,
                 isEcoMode = isEco,
                 reduceAnimations = settings.reduceAnimations,
                 isManualSimulation = simParts.isNotEmpty(),
                 simulationLabel = simParts.takeIf { it.isNotEmpty() }?.joinToString(" • "),
-                accentTint = tint
+                accentTint = tint,
+                enableSecondaryBokeh = !isEco && !settings.reduceAnimations,
+                isNewYearTurnWindow = nyTurnWindow,
+                particlesEnabled = settings.particlesEnabled,
+                scenographyEnabled = settings.scenographyEnabled,
+                newYearTargetYear = resolvedNewYearYear
             )
         )
     }
@@ -807,6 +898,9 @@ object WeatherManager {
             putString(KEY_INTENSITY, s.intensity.name)
             putString(KEY_PERF_PROFILE, s.performanceProfile.name)
             putBoolean(KEY_REDUCE_ANIM, s.reduceAnimations)
+            putBoolean(KEY_PARTICLES_ENABLED, s.particlesEnabled)
+            putBoolean(KEY_SCENOGRAPHY_ENABLED, s.scenographyEnabled)
+            putInt(KEY_NEW_YEAR_TARGET, s.newYearTargetYear)
         }?.apply()
     }
 
@@ -831,7 +925,10 @@ object WeatherManager {
             performanceProfile = p.getString(KEY_PERF_PROFILE, null)
                 ?.let { runCatching { PerformanceProfile.valueOf(it) }.getOrNull() }
                 ?: PerformanceProfile.AUTO,
-            reduceAnimations = p.getBoolean(KEY_REDUCE_ANIM, false)
+            reduceAnimations = p.getBoolean(KEY_REDUCE_ANIM, false),
+            particlesEnabled = p.getBoolean(KEY_PARTICLES_ENABLED, true),
+            scenographyEnabled = p.getBoolean(KEY_SCENOGRAPHY_ENABLED, true),
+            newYearTargetYear = p.getInt(KEY_NEW_YEAR_TARGET, 2027)
         )
     }
 

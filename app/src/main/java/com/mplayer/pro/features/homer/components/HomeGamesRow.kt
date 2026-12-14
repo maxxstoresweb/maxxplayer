@@ -1,6 +1,8 @@
 package com.mplayer.pro.features.homer.components
 
 import android.view.KeyEvent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,6 +39,14 @@ import coil.compose.AsyncImage
 import com.mplayer.pro.core.branding.LocalDynamicColors
 import com.mplayer.pro.core.utils.SoundManager
 import com.mplayer.pro.features.homer.HomeSoccerGameItem
+import com.mplayer.pro.weather.AmbientSpriteSet
+import com.mplayer.pro.weather.LocalAmbientFrostState
+import com.mplayer.pro.weather.LocalAmbientPlan
+import com.mplayer.pro.weather.LocalAmbientPulse
+import com.mplayer.pro.weather.LocalAmbientSprites
+import com.mplayer.pro.weather.LocalAmbientTimeState
+import com.mplayer.pro.weather.ambientCardIdleDecoration
+import com.mplayer.pro.weather.ambientPosterDecoration
 
 /**
  * HomeGamesRow — Fileira horizontal da categoria "JOGOS DO DIA" na Home.
@@ -66,6 +76,20 @@ fun HomeGamesRow(
         ) { index: Int, game: HomeSoccerGameItem ->
             var focused by remember { mutableStateOf(false) }
             val focusColor = dc.focus
+            val ambientPlan = LocalAmbientPlan.current
+            val ambientFocusAlpha by animateFloatAsState(
+                targetValue = if (focused) 1f else 0f,
+                animationSpec = tween(durationMillis = if (ambientPlan.frostBorderActive) 420 else 220),
+                label = "gameAmbientFocus"
+            )
+            val ambientSprites = if (ambientFocusAlpha > 0.01f && ambientPlan.effectsActive) {
+                LocalAmbientSprites.current
+            } else {
+                AmbientSpriteSet.EMPTY
+            }
+            val ambientPulse = LocalAmbientPulse.current
+            val ambientTimeState = LocalAmbientTimeState.current
+            val ambientFrostState = LocalAmbientFrostState.current
 
             Box(
                 modifier = Modifier
@@ -89,6 +113,29 @@ fun HomeGamesRow(
                         shape = RoundedCornerShape(12.dp),
                         ambientColor = if (focused) focusColor.copy(alpha = 0.72f) else Color.Transparent,
                         spotColor = if (focused) focusColor.copy(alpha = 0.72f) else Color.Transparent
+                    )
+                    .then(
+                        if (ambientFocusAlpha > 0.01f) {
+                            Modifier.ambientPosterDecoration(
+                                plan = ambientPlan,
+                                isFocused = focused,
+                                cornerRadiusDp = 12f,
+                                focusProgress = ambientFocusAlpha,
+                                sprites = ambientSprites,
+                                pulse = ambientPulse,
+                                timeState = ambientTimeState,
+                                frostState = ambientFrostState
+                            )
+                        } else if (ambientPlan.effectsActive) {
+                            Modifier.ambientCardIdleDecoration(
+                                plan = ambientPlan,
+                                cornerRadiusDp = 12f,
+                                timeState = ambientTimeState,
+                                frostState = ambientFrostState
+                            )
+                        } else {
+                            Modifier
+                        }
                     )
                     .clip(RoundedCornerShape(12.dp))
                     .border(

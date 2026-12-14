@@ -10,6 +10,7 @@ package com.mplayer.pro.features.tv
 
 import com.mplayer.pro.MaxxApplication
 import com.mplayer.pro.core.utils.TeamUtils
+import com.mplayer.pro.features.homer.HomeSoccerGameItem
 import com.mplayer.pro.network.repository.TeamLogoRepository
 import org.kodein.di.direct
 import org.kodein.di.instance
@@ -50,25 +51,202 @@ private val RX_NON_ALNUM = Regex("[^a-z0-9]+")
 private val RX_FIXTURE_DASH_SUFFIX = Regex("\\s+(?:--+|[-–—|•])\\s+.*$")
 private val RX_FIXTURE_BROADCASTER = Regex("\\b(OP[CÇ][AÃ]O|PREMIERE|SPORTV|ESPN|MAXX|AMAZON|PRIME|TRANSMISS[AÃ]O|CANAL|TV)\\b.*$", RegexOption.IGNORE_CASE)
 
+private val NON_SPORTS_CHANNEL_KEYWORDS = listOf(
+    "fazenda", "bbb", "big brother", "novela", "apple tv", "disney",
+    "netflix", "globoplay", "cine ", "filme", "série", "serie",
+    "infantil", "kids", "adulto", "+18", "xxx"
+)
+
+private val PRIORITY_SPORTS_BROADCASTERS = listOf(
+    "premiere", "sportv", "espn", "band sports", "tnt sports", "caze", "cazé",
+    "canal goat", "goat", "nosso futebol", "dazn", "paramount", "conmebol",
+    "ppv", "futebol", "x-sports", "sportynet", "combate", "fox sports",
+    "one football", "ge tv", "nba", "barça", "barca", "real madrid", "flamengo"
+)
+
+private fun indexTeamLogoKeys(target: MutableMap<String, String>, teamName: String, logoUrl: String?) {
+    val cleanUrl = logoUrl?.trim().orEmpty()
+    if (teamName.isBlank() || cleanUrl.isBlank()) return
+    val canonical = TeamUtils.getCanonicalTeamName(teamName)
+    listOf(
+        TeamUtils.normalizeTeamLookupText(teamName),
+        TeamUtils.normalizeTeamLookupText(canonical),
+        normalizeGameText(teamName)
+    ).filter { it.isNotBlank() }.distinct().forEach { key ->
+        target[key] = cleanUrl
+    }
+}
+
+internal fun buildUnifiedTeamLogosByName(
+    officialGames: List<HomeSoccerGameItem>,
+    legacyMatches: List<com.mplayer.pro.network.api.SoccerGame>,
+    teamLogosById: Map<Int, String>
+): Map<String, String> {
+    val mapped = linkedMapOf<String, String>()
+    officialGames.forEach { game ->
+        indexTeamLogoKeys(mapped, game.homeTeam, game.homeLogo)
+        indexTeamLogoKeys(mapped, game.awayTeam, game.awayLogo)
+    }
+    if (legacyMatches.isNotEmpty()) {
+        buildSoccerTeamLogosByName(legacyMatches, teamLogosById).forEach { (k, v) ->
+            mapped.putIfAbsent(k, v)
+        }
+    }
+    return mapped
+}
+
 internal fun buildSoccerTeamLogosByName(
     matches: List<com.mplayer.pro.network.api.SoccerGame>,
     teamLogosById: Map<Int, String>
 ): Map<String, String> {
     val mapped = linkedMapOf<String, String>()
-    val teamLogoRepository = MaxxApplication.instance.di.direct.instance<TeamLogoRepository>()
+    val teamLogoRepository = runCatching {
+        MaxxApplication.instance.di.direct.instance<TeamLogoRepository>()
+    }.getOrNull()
     matches.forEach { match ->
-        // Home team
-        val homeLogo = teamLogoRepository.resolveLogoSync(match.homeTeamId, match.homeTeam).logoUrl
-        if (homeLogo?.isNotBlank() == true) {
-            mapped[normalizeGameText(match.homeTeam)] = homeLogo
-        }
-        // Away team
-        val awayLogo = teamLogoRepository.resolveLogoSync(match.awayTeamId, match.awayTeam).logoUrl
-        if (awayLogo?.isNotBlank() == true) {
-            mapped[normalizeGameText(match.awayTeam)] = awayLogo
-        }
+        val homeLogo = match.homeTeamId?.let(teamLogosById::get)?.takeIf { it.isNotBlank() }
+            ?: teamLogoRepository?.resolveLogoSync(match.homeTeamId, match.homeTeam)?.logoUrl
+        indexTeamLogoKeys(mapped, match.homeTeam, homeLogo)
+
+        val awayLogo = match.awayTeamId?.let(teamLogosById::get)?.takeIf { it.isNotBlank() }
+            ?: teamLogoRepository?.resolveLogoSync(match.awayTeamId, match.awayTeam)?.logoUrl
+        indexTeamLogoKeys(mapped, match.awayTeam, awayLogo)
     }
     return mapped
+}
+
+private fun isNonSportsChannel(channel: ChannelGroup): Boolean {
+    val combined = "${channel.baseName} ${channel.categoryName}".lowercase(Locale("pt", "BR"))
+    return NON_SPORTS_CHANNEL_KEYWORDS.any { combined.contains(it) }
+}
+
+private fun sportsBroadcasterPriority(channel: ChannelGroup): Int {
+    val name = channel.baseName.lowercase(Locale("pt", "BR"))
+    val idx = PRIORITY_SPORTS_BROADCASTERS.indexOfFirst { name.contains(it) }
+    return if (idx >= 0) idx else PRIORITY_SPORTS_BROADCASTERS.size + 1
+}
+
+private fun channelUniqueKey(channel: ChannelGroup): String =
+    "${channel.categoryId}::${channel.baseName}"
+
+private fun buildEntryFromOfficialGame(
+    channel: ChannelGroup,
+    game: HomeSoccerGameItem,
+    teamLogosById: Map<Int, String>,
+    teamLogosByName: Map<String, String>
+): DashboardGameEntry {
+    val sourceLabel = channel.variants.firstOrNull()?.name?.takeIf { it.isNotBlank() } ?: channel.baseName
+    val homeLogo = game.homeLogo?.takeIf { it.isNotBlank() }
+        ?: resolveSoccerTeamLogo(game.homeTeam, null, teamLogosById, teamLogosByName)
+    val awayLogo = game.awayLogo?.takeIf { it.isNotBlank() }
+        ?: resolveSoccerTeamLogo(game.awayTeam, null, teamLogosById, teamLogosByName)
+    val timeLabel = game.score?.takeIf { it.isNotBlank() }
+        ?: game.time.ifBlank { if (game.isLive) "AO VIVO" else "HOJE" }
+    val statusLabel = game.status.ifBlank { if (game.isLive) "AO VIVO" else "HOJE" }
+        .uppercase(Locale("pt", "BR"))
+    return DashboardGameEntry(
+        channel = channel,
+        match = null,
+        info = DashboardGameInfo(
+            league = game.league.ifBlank { "JOGOS DO DIA" }.uppercase(Locale("pt", "BR")),
+            homeTeam = game.homeTeam.uppercase(Locale("pt", "BR")),
+            awayTeam = game.awayTeam.uppercase(Locale("pt", "BR")),
+            homeLogoUrl = homeLogo,
+            awayLogoUrl = awayLogo,
+            time = timeLabel,
+            statusLabel = statusLabel,
+            source = sourceLabel,
+            dateLabel = "Hoje",
+            isScheduledPlaceholder = false
+        )
+    )
+}
+
+internal fun buildDashboardGameEntries(
+    channels: List<ChannelGroup>,
+    officialGames: List<HomeSoccerGameItem>,
+    legacyMatches: List<com.mplayer.pro.network.api.SoccerGame>,
+    teamLogosById: Map<Int, String>,
+    teamLogosByName: Map<String, String>
+): List<DashboardGameEntry> {
+    if (channels.isEmpty()) return emptyList()
+
+    // Garante identidade unica por (categoryId, baseName) para chaves seguras da LazyColumn
+    val uniqueChannels = channels.distinctBy(::channelUniqueKey)
+
+    if (officialGames.isEmpty()) {
+        return uniqueChannels.mapIndexed { index, channel ->
+            buildDashboardGameEntry(
+                channel = channel,
+                index = index,
+                matches = legacyMatches,
+                teamLogosById = teamLogosById,
+                teamLogosByName = teamLogosByName
+            )
+        }
+    }
+
+    val sportsOnlyChannels = uniqueChannels.filterNot(::isNonSportsChannel)
+    val candidateChannels = (if (sportsOnlyChannels.isNotEmpty()) sportsOnlyChannels else uniqueChannels)
+        .sortedWith(compareBy<ChannelGroup>(::sportsBroadcasterPriority).thenBy { it.number })
+
+    val sortedGames = officialGames.sortedWith(
+        compareByDescending<HomeSoccerGameItem> { it.isLive }
+            .thenBy { it.status.equals("ENCERRADO", ignoreCase = true) }
+    )
+
+    val usedChannelKeys = hashSetOf<String>()
+    val matchedGameIndices = hashSetOf<Int>()
+    val result = mutableListOf<DashboardGameEntry>()
+
+    // 1. Pareamento exato quando o nome do canal IPTV traz os dois times
+    sortedGames.forEachIndexed { gameIdx, game ->
+        val homeNorm = normalizeGameText(game.homeTeam)
+        val awayNorm = normalizeGameText(game.awayTeam)
+        if (homeNorm.length < 3 || awayNorm.length < 3) return@forEachIndexed
+        val exactChannel = candidateChannels.firstOrNull { ch ->
+            val key = channelUniqueKey(ch)
+            if (key in usedChannelKeys) return@firstOrNull false
+            val chNorm = normalizeGameText(ch.baseName)
+            chNorm.contains(homeNorm) && chNorm.contains(awayNorm)
+        }
+        if (exactChannel != null) {
+            usedChannelKeys.add(channelUniqueKey(exactChannel))
+            matchedGameIndices.add(gameIdx)
+            result.add(buildEntryFromOfficialGame(exactChannel, game, teamLogosById, teamLogosByName))
+        }
+    }
+
+    // 2. Canais IPTV que ja declaram "Time A x Time B" mas nao estavam no Football-Data
+    candidateChannels.forEach { ch ->
+        val key = channelUniqueKey(ch)
+        if (key in usedChannelKeys) return@forEach
+        if (extractFixtureTeamsFromChannelName(ch.baseName).size >= 2) {
+            usedChannelKeys.add(key)
+            result.add(
+                buildDashboardGameEntry(
+                    channel = ch,
+                    index = result.size,
+                    matches = emptyList(),
+                    teamLogosById = teamLogosById,
+                    teamLogosByName = teamLogosByName
+                )
+            )
+        }
+    }
+
+    // 3. Partidas oficiais restantes pareadas 1-para-1 com canais esportivos reais livres
+    val freeSportsChannels = candidateChannels.filter { channelUniqueKey(it) !in usedChannelKeys }
+    var freeIdx = 0
+    sortedGames.forEachIndexed { gameIdx, game ->
+        if (gameIdx in matchedGameIndices) return@forEachIndexed
+        val channel = freeSportsChannels.getOrNull(freeIdx) ?: return@forEachIndexed
+        freeIdx++
+        usedChannelKeys.add(channelUniqueKey(channel))
+        result.add(buildEntryFromOfficialGame(channel, game, teamLogosById, teamLogosByName))
+    }
+
+    return result
 }
 
 internal fun buildDashboardGameEntry(

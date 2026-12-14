@@ -62,7 +62,8 @@ enum class EffectIntensity(val label: String, val multiplier: Float) {
     OFF("Desligado", 0f),
     SUBTLE("Suave", 0.80f),
     NORMAL("Normal", 1.05f),
-    INTENSE("Intenso", 1.35f)
+    INTENSE("Intenso", 1.35f),
+    AUTO("Automático (Desempenho)", 0.92f)
 }
 
 enum class PerformanceProfile(val label: String) {
@@ -144,7 +145,10 @@ data class AmbientSettings(
     val manualHolidayOverride: CommemorativeEvent? = null,
     val intensity: EffectIntensity = EffectIntensity.SUBTLE,
     val performanceProfile: PerformanceProfile = PerformanceProfile.AUTO,
-    val reduceAnimations: Boolean = false
+    val reduceAnimations: Boolean = false,
+    val particlesEnabled: Boolean = true,
+    val scenographyEnabled: Boolean = true,
+    val newYearTargetYear: Int = 2027
 )
 
 /**
@@ -167,7 +171,12 @@ data class AmbientVisualPlan(
     val reduceAnimations: Boolean = false,
     val isManualSimulation: Boolean = false,
     val simulationLabel: String? = null,
-    val accentTint: Color = Color(0xFFFF7A00)
+    val accentTint: Color = Color(0xFFFF7A00),
+    val enableSecondaryBokeh: Boolean = true,
+    val isNewYearTurnWindow: Boolean = false,
+    val particlesEnabled: Boolean = true,
+    val scenographyEnabled: Boolean = true,
+    val newYearTargetYear: Int = 2027
 )
 
 object AmbientCalendarEngine {
@@ -241,6 +250,11 @@ object AmbientCalendarEngine {
         if (diffDays in -4..0) return CommemorativeEvent.EASTER
         if (diffDays in -51..-46) return CommemorativeEvent.CARNIVAL
         return CommemorativeEvent.NONE
+    }
+
+    fun isNewYearTurnWindow(month1to12: Int, dayOfMonth: Int, hour24: Int, minute: Int): Boolean {
+        return (month1to12 == 12 && dayOfMonth == 31 && (hour24 > 23 || (hour24 == 23 && minute >= 45))) ||
+            (month1to12 == 1 && dayOfMonth == 1 && hour24 == 0 && minute <= 30)
     }
 
     /**
