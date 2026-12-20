@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Política de Privacidade oficial do aplicativo MAXX PLAYER e da central MAXX Cloud, mantidos por MAXX STORES WEB." />
+  <meta name="theme-color" content="#0B0C10" />
+  <title>Política de Privacidade — MAXX PLAYER</title>
+  <link rel="icon" type="image/webp" href="assets/ic_maxx_player.webp" />
+  <style>
+    :root {
+      --bg-base: #090A0E;
+      --bg-surface: #12141C;
+      --bg-surface-2: #181B25;
+      --border-subtle: rgba(255, 255, 255, 0.10);
+      --border-orange: rgba(255, 107, 0, 0.42);
+      --maxx-orange: #FF6B00;
+      --maxx-orange-light: #FF8C24;
+      --maxx-orange-soft: rgba(255, 107, 0, 0.14);
+      --text-primary: #F6F7FB;
+      --text-secondary: #C7CBD8;
+      --text-muted: #949AB0;
+      --ok-green: #2AD17E;
+      --ok-green-soft: rgba(42, 209, 126, 0.12);
+      --warn-amber: #FFB830;
+      --warn-amber-soft: rgba(255, 184, 48, 0.12);
+      --danger-red: #FF5C5C;
+      --danger-red-soft: rgba(255, 92, 92, 0.12);
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --max-width: 1020px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Helvetica Neue", Arial, sans-serif;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(900px 420px at 18% -8%, rgba(255, 107, 0, 0.16), transparent 65%),
+        radial-gradient(760px 380px at 88% 4%, rgba(255, 140, 36, 0.10), transparent 60%),
+        var(--bg-base);
+      color: var(--text-primary);
+    }
+
+    a {
+      color: var(--maxx-orange-light);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    a:focus-visible,
+    summary:focus-visible {
+      outline: 3px solid var(--maxx-orange);
+      outline-offset: 3px;
+      border-radius: 6px;
+    }
+
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 0;
+      background: var(--maxx-orange);
+      color: #090A0E;
+      font-weight: 700;
+      padding: 10px 16px;
+      z-index: 100;
+    }
+
+    .skip-link:focus {
+      left: 16px;
+      top: 16px;
+      border-radius: var(--radius-sm);
+    }
+
+    .topbar {
+      border-bottom: 1px solid var(--border-subtle);
+      background: rgba(9, 10, 14, 0.88);
+      backdrop-filter: blur(10px);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .topbar-inner {
+      max-width: var(--max-width);
+      margin: 0 auto;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: var(--text-primary);
+      text-decoration: none;
+    }
+
+    .brand:hover {
+      text-decoration: none;
+    }
+
+    .brand-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      object-fit: cover;
+      border: 1.5px solid var(--border-orange);
+      box-shadow: 0 0 18px rgba(255, 107, 0, 0.25);
+      flex-shrink: 0;
+    }
+
+    .brand-text strong {
+      display: block;
+      font-size: 1.05rem;
+      letter-spacing: 0.04em;
+    }
+
+    .brand-text span {
+      display: block;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .topbar-links {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .pill-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-size: 0.88rem;
+      font-weight: 600;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .pill-link:hover {
+      border-color: var(--maxx-orange);
+      background: var(--maxx-orange-soft);
+      text-decoration: none;
+    }
+
+    .pill-link-primary {
+      background: linear-gradient(135deg, var(--maxx-orange), var(--maxx-orange-light));
+      border-color: transparent;
+      color: #090A0E;
+    }
+
+    .pill-link-primary:hover {
+      filter: brightness(1.06);
+      color: #090A0E;
+      background: linear-gradient(135deg, var(--maxx-orange), var(--maxx-orange-light));
+    }
+
+    .container {
+      max-width: var(--max-width);
+      margin: 0 auto;
+      padding: 32px 20px 64px;
+    }
+
+    .hero {
+      background: linear-gradient(155deg, #151822 0%, #101219 55%, #17120D 100%);
+      border: 1px solid var(--border-orange);
+      border-radius: var(--radius-lg);
+      padding: 32px 28px;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.45), 0 0 32px rgba(255, 107, 0, 0.10);
+      margin-bottom: 28px;
+    }
+
+    .hero-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+
+    .hero-banner {
+      max-width: 240px;
+      width: 100%;
+      height: auto;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      display: block;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      background: var(--maxx-orange-soft);
+      color: var(--maxx-orange-light);
+      border: 1px solid var(--border-orange);
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(1.75rem, 3.2vw, 2.45rem);
+      line-height: 1.2;
+      letter-spacing: -0.01em;
+    }
+
+    .hero-subtitle {
+      margin: 0;
+      color: var(--text-secondary);
+      font-size: 1.02rem;
+      max-width: 72ch;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-top: 22px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .meta-card {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+    }
+
+    .meta-card span {
+      display: block;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .meta-card strong {
+      font-size: 0.94rem;
+      color: var(--text-primary);
+      word-break: break-word;
+    }
+
+    .toc {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 20px 24px;
+      margin-bottom: 28px;
+    }
+
+    .toc h2 {
+      margin: 0 0 14px;
+      font-size: 1rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--maxx-orange-light);
+    }
+
+    .toc-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 8px 18px;
+    }
+
+    .toc-list a {
+      display: block;
+      padding: 6px 8px;
+      border-radius: var(--radius-sm);
+      color: var(--text-secondary);
+      font-size: 0.92rem;
+    }
+
+    .toc-list a:hover {
+      background: var(--maxx-orange-soft);
+      color: var(--text-primary);
+      text-decoration: none;
+    }
+
+    section.policy-section {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 24px 26px;
+      margin-bottom: 18px;
+      scroll-margin-top: 86px;
+    }
+
+    section.policy-section h2 {
+      margin: 0 0 14px;
+      font-size: 1.28rem;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .sec-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 30px;
+      height: 30px;
+      padding: 0 8px;
+      border-radius: 8px;
+      background: var(--maxx-orange-soft);
+      border: 1px solid var(--border-orange);
+      color: var(--maxx-orange-light);
+      font-size: 0.85rem;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    p {
+      margin: 0 0 12px;
+      color: var(--text-secondary);
+    }
+
+    p:last-child {
+      margin-bottom: 0;
+    }
+
+    ul, ol {
+      margin: 0 0 12px;
+      padding-left: 22px;
+      color: var(--text-secondary);
+    }
+
+    li {
+      margin-bottom: 6px;
+    }
+
+    li strong {
+      color: var(--text-primary);
+    }
+
+    code {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.88em;
+      color: #FFD1A3;
+      word-break: break-word;
+    }
+
+    .callout {
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      margin: 14px 0;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-2);
+    }
+
+    .callout-orange {
+      background: var(--maxx-orange-soft);
+      border-color: var(--border-orange);
+    }
+
+    .callout-green {
+      background: var(--ok-green-soft);
+      border-color: rgba(42, 209, 126, 0.40);
+    }
+
+    .callout-red {
+      background: var(--danger-red-soft);
+      border-color: rgba(255, 92, 92, 0.42);
+    }
+
+    .callout-amber {
+      background: var(--warn-amber-soft);
+      border-color: rgba(255, 184, 48, 0.42);
+    }
+
+    .callout strong.callout-title {
+      display: block;
+      margin-bottom: 6px;
+      color: var(--text-primary);
+      font-size: 0.96rem;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin: 14px 0;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 560px;
+      font-size: 0.92rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--bg-surface-2);
+      color: var(--maxx-orange-light);
+      font-weight: 700;
+      font-size: 0.84rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    td {
+      color: var(--text-secondary);
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+    }
+
+    .tag-local {
+      background: rgba(255, 184, 48, 0.16);
+      color: var(--warn-amber);
+    }
+
+    .tag-cloud {
+      background: rgba(42, 209, 126, 0.16);
+      color: var(--ok-green);
+    }
+
+    .tag-never {
+      background: rgba(255, 92, 92, 0.18);
+      color: var(--danger-red);
+    }
+
+    .contact-box {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 14px;
+      margin-top: 12px;
+    }
+
+    .contact-card {
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-orange);
+      border-radius: var(--radius-md);
+      padding: 16px;
+    }
+
+    .contact-card span {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
+    }
+
+    footer {
+      max-width: var(--max-width);
+      margin: 0 auto;
+      padding: 24px 20px 48px;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      color: var(--text-muted);
+      font-size: 0.88rem;
+    }
+
+    /* Ajustes responsivos para telas pequenas (celular) e grandes (TV 1080p/4K) */
+    @media (max-width: 640px) {
+      .hero {
+        padding: 22px 18px;
+      }
+
+      section.policy-section {
+        padding: 18px 16px;
+      }
+
+      .hero-banner {
+        max-width: 185px;
+      }
+    }
+
+    @media (min-width: 1440px) {
+      html {
+        font-size: 18px;
+      }
+
+      :root {
+        --max-width: 1180px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#conteudo-principal">Pular para o conteúdo principal</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#topo" aria-label="MAXX PLAYER — Política de Privacidade">
+        <img class="brand-icon" src="assets/ic_maxx_player.webp" alt="Logotipo MAXX PLAYER" width="44" height="44" />
+        <div class="brand-text">
+          <strong>MAXX PLAYER</strong>
+          <span>Política de Privacidade Oficial</span>
+        </div>
+      </a>
+      <nav class="topbar-links" aria-label="Links rápidos">
+        <a class="pill-link" href="#sumario">Sumário</a>
+        <a class="pill-link" href="#google-drive">Google Drive</a>
+        <a class="pill-link" href="#lgpd">Direitos LGPD</a>
+        <a class="pill-link pill-link-primary" href="#contato">Contato</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="conteudo-principal" class="container">
+    <div id="topo" class="hero">
+      <div class="hero-top">
+        <div>
+          <span class="badge">Documento Oficial · LGPD &amp; Google OAuth</span>
+          <h1>Política de Privacidade — MAXX PLAYER</h1>
+          <p class="hero-subtitle">
+            Esta Política de Privacidade descreve de forma transparente como o aplicativo
+            <strong>MAXX PLAYER</strong> e a central <strong>MAXX Cloud</strong> tratam dados
+            armazenados localmente no dispositivo e dados sincronizados mediante autorização explícita
+            do usuário via conta Google.
+          </p>
+        </div>
+        <img class="hero-banner" src="assets/ic_maxxplayersbanner.png" alt="Banner oficial MAXX PLAYER" width="240" />
+      </div>
+
+      <div class="meta-grid">
+        <div class="meta-card">
+          <span>Produto</span>
+          <strong>MAXX PLAYER (Android TV &amp; TV Box · <code>com.mplayer.pro</code>)</strong>
+        </div>
+        <div class="meta-card">
+          <span>Responsável / Controlador</span>
+          <strong>MAXX STORES WEB</strong>
+        </div>
+        <div class="meta-card">
+          <span>Contato de Privacidade</span>
+          <strong><a href="mailto:tvmaxxmove@gmail.com">tvmaxxmove@gmail.com</a></strong>
+        </div>
+        <div class="meta-card">
+          <span>Última Atualização</span>
+          <strong>20 de dezembro de 2026</strong>
+        </div>
+      </div>
+    </div>
+
+    <nav id="sumario" class="toc" aria-label="Sumário das seções">
+      <h2>Sumário</h2>
+      <ol class="toc-list">
+        <li><a href="#identificacao">1. Identificação do Aplicativo e do Responsável</a></li>
+        <li><a href="#dados-google">2. Dados Recebidos do Google (OAuth 2.0)</a></li>
+        <li><a href="#uso-autenticacao">3. Uso da Autenticação Google</a></li>
+        <li><a href="#google-drive">4. Integração Exclusiva com Google Drive (appDataFolder)</a></li>
+        <li><a href="#dados-app">5. Perfis, Favoritos, Histórico, Progresso e Preferências</a></li>
+        <li><a href="#local-vs-nuvem">6. Dados Locais vs. Dados Sincronizados na MAXX Cloud</a></li>
+        <li><a href="#nao-sincronizados">7. Dados que NÃO Entram no Backup em Nuvem</a></li>
+        <li><a href="#seguranca">8. Armazenamento e Medidas de Segurança</a></li>
+        <li><a href="#compartilhamento">9. Compartilhamento com Terceiros e Serviços Externos</a></li>
+        <li><a href="#retencao-exclusao">10. Retenção, Desconexão e Exclusão de Dados</a></li>
+        <li><a href="#lgpd">11. Direitos dos Titulares conforme a LGPD</a></li>
+        <li><a href="#solicitacoes">12. Como Solicitar Informações, Correção ou Exclusão</a></li>
+        <li><a href="#contato">13. Canal Oficial de Contato</a></li>
+        <li><a href="#atualizacoes">14. Data de Atualização e Alterações desta Política</a></li>
+      </ol>
+    </nav>
+
+    <!-- 1 -->
+    <section id="identificacao" class="policy-section">
+      <h2><span class="sec-num">01</span> Identificação do Aplicativo e do Responsável</h2>
+      <p>
+        O <strong>MAXX PLAYER</strong> (pacote Android <code>com.mplayer.pro</code>) é um aplicativo
+        reprodutor de mídia desenvolvido para Android TV e TV Box, acompanhado da funcionalidade
+        opcional <strong>MAXX Cloud</strong> para continuidade de perfis, favoritos e progresso de
+        reprodução entre dispositivos do próprio usuário.
+      </p>
+      <ul>
+        <li><strong>Responsável / Controlador dos dados:</strong> MAXX STORES WEB</li>
+        <li><strong>E-mail oficial de contato e privacidade:</strong> <a href="mailto:tvmaxxmove@gmail.com">tvmaxxmove@gmail.com</a></li>
+        <li><strong>Organização e repositório oficial:</strong> <a href="https://github.com/maxxstoresweb/maxxplayer" target="_blank" rel="noopener noreferrer">https://github.com/maxxstoresweb/maxxplayer</a></li>
+      </ul>
+      <p>
+        A utilização da MAXX Cloud e a conexão com uma conta Google são totalmente opcionais. O
+        aplicativo continua operando normalmente em modo local (<em>local-first</em>) caso o usuário
+        opte por não vincular nenhuma conta Google.
+      </p>
+    </section>
+
+    <!-- 2 -->
+    <section id="dados-google" class="policy-section">
+      <h2><span class="sec-num">02</span> Dados Recebidos do Google mediante Autorização OAuth</h2>
+      <p>
+        Quando o usuário decide conectar sua conta Google na central <strong>MAXX Cloud</strong> e
+        concede consentimento explícito pelo fluxo oficial <strong>Google OAuth 2.0</strong>, o
+        aplicativo solicita apenas os escopos mínimos necessários:
+        <code>openid</code>, <code>email</code>, <code>profile</code> e
+        <code>https://www.googleapis.com/auth/drive.appdata</code>.
+      </p>
+      <p>Com base nessa autorização, o MAXX PLAYER pode receber do Google:</p>
+      <ul>
+        <li><strong>Identificador único da conta Google (<code>sub</code>):</strong> usado para associar a sessão autenticada no dispositivo à conta vinculada na MAXX Cloud.</li>
+        <li><strong>Nome de exibição (<code>name</code>):</strong> exibido na tela de conta da MAXX Cloud para que o usuário reconheça qual conta está conectada.</li>
+        <li><strong>Endereço de e-mail (<code>email</code>):</strong> exibido na central MAXX Cloud e na consulta de cota do Google Drive para identificação visual da conta vinculada.</li>
+        <li><strong>URL da foto de perfil (<code>picture</code>):</strong> armazenada na sessão cifrada caso retornada pelo provedor Google.</li>
+        <li><strong>Informações de cota do Google Drive:</strong> limite total e espaço utilizado retornados pelo endpoint <code>drive/v3/about</code> para exibição informativa na aba <em>Armazenamento</em>.</li>
+      </ul>
+      <div class="callout callout-orange">
+        <strong class="callout-title">Diferenciação clara de origem dos dados</strong>
+        Os dados acima são fornecidos pelo Google exclusivamente após a autorização OAuth do usuário.
+        Perfis do aplicativo, favoritos, histórico de reprodução, progresso e configurações são
+        <strong>gerados pelo próprio uso do MAXX PLAYER</strong> e não são coletados da sua conta Google.
+      </div>
+    </section>
+
+    <!-- 3 -->
+    <section id="uso-autenticacao" class="policy-section">
+      <h2><span class="sec-num">03</span> Uso da Autenticação Google</h2>
+      <p>A autenticação Google no MAXX PLAYER é suportada por dois fluxos oficiais compatíveis com Android TV e TV Box:</p>
+      <ul>
+        <li><strong>Autenticação direta no TV Box (Google Play Services):</strong> permite ao usuário selecionar a conta Google já autenticada no aparelho por meio do fluxo nativo do sistema Android.</li>
+        <li><strong>Autorização por código no celular (Google OAuth 2.0 Device Flow):</strong> exibe um código temporário e um QR Code oficial para o endereço de verificação do Google, permitindo autorizar o dispositivo pelo celular sem digitar a senha Google na televisão.</li>
+      </ul>
+      <p>
+        O aplicativo <strong>nunca solicita nem armazena a senha da sua conta Google</strong>. Os
+        tokens OAuth obtidos durante a autenticação são utilizados exclusivamente para identificar a
+        conta conectada, consultar a cota do Drive e ler ou gravar o arquivo de sincronização da
+        MAXX Cloud na pasta privada do aplicativo.
+      </p>
+    </section>
+
+    <!-- 4 -->
+    <section id="google-drive" class="policy-section">
+      <h2><span class="sec-num">04</span> Uso Exclusivo do Google Drive (<code>appDataFolder</code>)</h2>
+      <p>
+        A integração com a <strong>Google Drive API</strong> utiliza estritamente o escopo restrito
+        <code>https://www.googleapis.com/auth/drive.appdata</code>.
+      </p>
+      <ul>
+        <li>O MAXX PLAYER acessa <strong>unicamente</strong> a pasta oculta e isolada <code>appDataFolder</code> reservada ao próprio aplicativo na conta Google Drive do usuário.</li>
+        <li>Nessa pasta, o aplicativo cria, lê e atualiza exclusivamente o arquivo de sincronização <code>maxx_cloud_snapshot_v1.json</code>.</li>
+        <li>A combinação entre dados locais e remotos segue mesclagem não destrutiva por data de atualização (<code>updatedAtEpochMs</code>), evitando o apagamento automático de registros locais.</li>
+      </ul>
+      <div class="callout callout-green">
+        <strong class="callout-title">Sem acesso aos seus arquivos pessoais no Google Drive</strong>
+        O MAXX PLAYER <strong>não</strong> tem permissão para listar, abrir, ler, editar, compartilhar
+        ou excluir documentos, fotos, vídeos ou quaisquer outros arquivos armazenados em "Meu Drive"
+        ou em pastas compartilhadas da sua conta Google.
+      </div>
+      <p>
+        O uso e a transferência pelo MAXX PLAYER de informações recebidas das APIs do Google
+        obedecem à
+        <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Política de Dados do Usuário dos Serviços de API do Google</a>,
+        incluindo os requisitos de <strong>Uso Limitado (Limited Use)</strong>.
+      </p>
+    </section>
+
+    <!-- 5 -->
+    <section id="dados-app" class="policy-section">
+      <h2><span class="sec-num">05</span> Perfis Independentes, Favoritos, Histórico, Progresso e Preferências</h2>
+      <p>Durante o uso regular do MAXX PLAYER no dispositivo, o aplicativo armazena dados operacionais gerados pelo próprio usuário:</p>
+      <ul>
+        <li><strong>Perfis independentes:</strong> nome de exibição, referência de avatar e indicação de perfil infantil (<code>isKids</code>).</li>
+        <li><strong>Favoritos:</strong> itens marcados como favoritos por perfil (identificador do item, título, tipo de mídia e data de adição).</li>
+        <li><strong>Histórico de reprodução e progresso de filmes e séries:</strong> títulos assistidos, posição atual em milissegundos, duração total e data da última reprodução, permitindo retomar de onde parou.</li>
+        <li><strong>Listas personalizadas e downloads locais:</strong> registros mantidos no banco de dados local do dispositivo.</li>
+        <li><strong>Preferências e configurações do aplicativo:</strong> escolhas de aparência, efeitos ambientais, cidade selecionada para clima, preferências de reprodutor e ajustes de interface.</li>
+      </ul>
+    </section>
+
+    <!-- 6 -->
+    <section id="local-vs-nuvem" class="policy-section">
+      <h2><span class="sec-num">06</span> Dados Locais vs. Dados Sincronizados na MAXX Cloud</h2>
+      <p>
+        A tabela abaixo reflete fielmente a arquitetura atual do código do MAXX PLAYER, diferenciando
+        o que permanece apenas no aparelho daquilo que entra no arquivo
+        <code>maxx_cloud_snapshot_v1.json</code> quando a sincronização com o Google Drive é acionada:
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Categoria de Dado</th>
+              <th>Armazenamento Local</th>
+              <th>Sincronização Google Drive (<code>appDataFolder</code>)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Perfis</strong> (chave, nome, referência de avatar, modo infantil)</td>
+              <td><span class="tag tag-local">Local</span> <code>maxx_pro_db</code> e <code>maxx_cloud_db</code></td>
+              <td><span class="tag tag-cloud">Sincronizado</span> em <code>maxx_cloud_snapshot_v1.json</code></td>
+            </tr>
+            <tr>
+              <td><strong>Favoritos</strong> (chave do item, título, tipo de mídia, timestamp)</td>
+              <td><span class="tag tag-local">Local</span> <code>maxx_pro_db</code></td>
+              <td><span class="tag tag-cloud">Sincronizado</span> (até 200 itens do perfil ativo)</td>
+            </tr>
+            <tr>
+              <td><strong>Histórico e progresso</strong> (chave, título, tipo, posição, duração, timestamp)</td>
+              <td><span class="tag tag-local">Local</span> <code>maxx_pro_db</code></td>
+              <td><span class="tag tag-cloud">Sincronizado</span> (até 200 itens mais recentes)</td>
+            </tr>
+            <tr>
+              <td><strong>Identificação técnica do snapshot</strong> (<code>deviceId</code>, modelo/fabricante)</td>
+              <td><span class="tag tag-local">Local</span> dispositivo Android</td>
+              <td><span class="tag tag-cloud">Sincronizado</span> metadado do snapshot</td>
+            </tr>
+            <tr>
+              <td><strong>Preferências do app, tema, clima, listas locais e downloads</strong></td>
+              <td><span class="tag tag-local">Local</span> apenas no dispositivo</td>
+              <td><span class="tag tag-never">Não sincronizado</span> no snapshot atual</td>
+            </tr>
+            <tr>
+              <td><strong>Dados da conta Google</strong> (<code>sub</code>, nome, e-mail, foto, tokens OAuth)</td>
+              <td><span class="tag tag-local">Local cifrado</span> em <code>SharedPreferences</code> privado (AES-256-GCM)</td>
+              <td><span class="tag tag-never">Não enviado</span> no arquivo de snapshot</td>
+            </tr>
+            <tr>
+              <td><strong>Credenciais IPTV, MAC, PIN parental/adulto e chaves privadas</strong></td>
+              <td><span class="tag tag-local">Local</span> somente no dispositivo</td>
+              <td><span class="tag tag-never">Nunca entra no backup</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 7 -->
+    <section id="nao-sincronizados" class="policy-section">
+      <h2><span class="sec-num">07</span> Dados que NÃO Entram no Backup em Nuvem</h2>
+      <div class="callout callout-red">
+        <strong class="callout-title">Exclusão estrita do arquivo <code>maxx_cloud_snapshot_v1.json</code></strong>
+        O serializador sanitizado da MAXX Cloud exclui deliberadamente informações sensíveis de
+        acesso. Os itens abaixo <strong>não são incluídos</strong> no backup enviado ao Google Drive:
+      </div>
+      <ul>
+        <li><strong>Credenciais de servidores IPTV:</strong> URLs de servidores, nomes de usuário, senhas e links Xtream ou M3U.</li>
+        <li><strong>Endereço MAC do dispositivo.</strong></li>
+        <li><strong>PIN parental ou PIN de área adulta.</strong></li>
+        <li><strong>Tokens OAuth do Google</strong> (<code>access_token</code> e <code>refresh_token</code>).</li>
+        <li><strong>Chaves criptográficas privadas</strong> geradas no <code>AndroidKeyStore</code> do aparelho.</li>
+      </ul>
+    </section>
+
+    <!-- 8 -->
+    <section id="seguranca" class="policy-section">
+      <h2><span class="sec-num">08</span> Armazenamento e Medidas de Segurança</h2>
+      <p>O MAXX PLAYER adota medidas técnicas compatíveis com a plataforma Android para reduzir riscos de acesso indevido:</p>
+      <ul>
+        <li><strong>Isolamento de bancos locais:</strong> o estado local da MAXX Cloud fica separado em banco dedicado (<code>maxx_cloud_db</code>), distinto do banco legado do reprodutor (<code>maxx_pro_db</code>), dentro do diretório privado do aplicativo no Android.</li>
+        <li><strong>Criptografia local da sessão Google:</strong> a sessão OAuth salva localmente em <code>SharedPreferences</code> privado (<code>MODE_PRIVATE</code>) é protegida por envelope cifrado <strong>AES-256-GCM</strong> (<code>CloudEnvelope</code>) com chave gerada no <code>AndroidKeyStore</code> do próprio dispositivo, sem chave mestra fixa no código do aplicativo.</li>
+        <li><strong>Identidade criptográfica do aparelho:</strong> o dispositivo gera localmente par de chaves EC P-256 no <code>AndroidKeyStore</code> para identificação técnica da instalação.</li>
+        <li><strong>Comunicação criptografada em trânsito:</strong> as chamadas aos serviços Google OAuth e Google Drive API ocorrem sobre conexões <strong>HTTPS/TLS</strong>.</li>
+      </ul>
+      <div class="callout callout-amber">
+        <strong class="callout-title">Limitação honesta de segurança</strong>
+        Embora adotemos boas práticas técnicas de isolamento e criptografia suportadas pelo sistema
+        Android, nenhum software, rede ou dispositivo conectado à internet pode oferecer garantia
+        absoluta contra falhas técnicas, comprometimento do aparelho (como dispositivos com acesso
+        <em>root</em>) ou incidentes externos.
+      </div>
+    </section>
+
+    <!-- 9 -->
+    <section id="compartilhamento" class="policy-section">
+      <h2><span class="sec-num">09</span> Compartilhamento com Terceiros e Serviços Externos</h2>
+      <p>
+        A <strong>MAXX STORES WEB</strong> <strong>não vende, aluga nem comercializa</strong> dados
+        pessoais dos usuários e não compartilha dados recebidos do Google com redes de publicidade ou
+        corretores de dados.
+      </p>
+      <p>O tráfego de dados com serviços externos limita-se estritamente ao funcionamento real dos recursos utilizados pelo usuário:</p>
+      <ul>
+        <li><strong>Google LLC (Google OAuth 2.0 e Google Drive API):</strong> acionado apenas quando o usuário conecta voluntariamente sua conta Google na MAXX Cloud, para autenticação e armazenamento do arquivo <code>maxx_cloud_snapshot_v1.json</code> na pasta privada <code>appDataFolder</code> da própria conta Google do usuário.</li>
+        <li><strong>Serviços operacionais do reprodutor (fora da integração Google):</strong> durante o uso comum do MAXX PLAYER, o app pode consultar APIs técnicas necessárias às funcionalidades escolhidas — como metadados de catálogo (ex.: TMDB), previsão do tempo para a cidade selecionada pelo usuário, serviços de configuração do ecossistema MAXX e servidores de mídia configurados pelo próprio usuário. <strong>Nenhum dado da sua conta Google ou token OAuth é enviado a esses serviços.</strong></li>
+      </ul>
+    </section>
+
+    <!-- 10 -->
+    <section id="retencao-exclusao" class="policy-section">
+      <h2><span class="sec-num">10</span> Retenção, Desconexão e Exclusão de Dados</h2>
+      <p>
+        O aplicativo <strong>não implementa exclusão automática por prazo fixo</strong> dos arquivos
+        locais nem do snapshot salvo no Google Drive do usuário. O ciclo de retenção permanece sob
+        controle direto do titular:
+      </p>
+      <ul>
+        <li><strong>Desconectar a conta Google no MAXX PLAYER:</strong> na central <em>MAXX Cloud</em> (seção <em>Conta e Conexão</em> ou <em>Conexão Google</em>), o botão <strong>Desconectar</strong> encerra a sessão Google, solicita a revogação do token quando aplicável e apaga a sessão OAuth cifrada do aparelho. Os perfis e o histórico locais no dispositivo são preservados.</li>
+        <li><strong>Revogar acesso diretamente na Conta Google:</strong> a qualquer momento, o usuário pode remover a permissão do MAXX PLAYER em <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">https://myaccount.google.com/permissions</a>.</li>
+        <li><strong>Excluir o backup armazenado no Google Drive:</strong> o arquivo <code>maxx_cloud_snapshot_v1.json</code> fica dentro da própria conta Google do usuário e pode ser removido em <em>Google Drive → Configurações → Gerenciar aplicativos → MAXX PLAYER → Excluir dados ocultos do aplicativo</em>.</li>
+        <li><strong>Excluir dados locais no dispositivo:</strong> o usuário pode limpar os dados do aplicativo nas configurações do Android TV / TV Box ou desinstalar o MAXX PLAYER.</li>
+      </ul>
+    </section>
+
+    <!-- 11 -->
+    <section id="lgpd" class="policy-section">
+      <h2><span class="sec-num">11</span> Direitos dos Titulares conforme a LGPD</h2>
+      <p>
+        Nos termos da <strong>Lei Geral de Proteção de Dados Pessoais (Lei nº 13.709/2018 — LGPD)</strong>,
+        o titular dos dados pode exercer, quando aplicável ao tratamento realizado:
+      </p>
+      <ul>
+        <li>Confirmação da existência de tratamento de dados pessoais;</li>
+        <li>Acesso aos dados tratados sob responsabilidade do controlador;</li>
+        <li>Correção de dados incompletos, inexatos ou desatualizados;</li>
+        <li>Anonimização, bloqueio ou eliminação de dados desnecessários, excessivos ou tratados em desconformidade com a LGPD;</li>
+        <li>Portabilidade dos dados, observadas as normas aplicáveis;</li>
+        <li>Eliminação dos dados pessoais tratados com consentimento, ressalvadas as hipóteses legais;</li>
+        <li>Informação sobre entidades públicas e privadas com as quais houve compartilhamento;</li>
+        <li>Informação sobre a possibilidade de não fornecer consentimento e sobre as consequências da negativa (no MAXX PLAYER, a recusa apenas mantém o uso em modo local sem sincronização em nuvem);</li>
+        <li>Revogação do consentimento a qualquer momento, sem prejuízo do uso local do aplicativo;</li>
+        <li>Peticionamento perante a Autoridade Nacional de Proteção de Dados (ANPD).</li>
+      </ul>
+    </section>
+
+    <!-- 12 -->
+    <section id="solicitacoes" class="policy-section">
+      <h2><span class="sec-num">12</span> Como Solicitar Informações, Correção ou Exclusão de Dados</h2>
+      <p>
+        Para esclarecer dúvidas, exercer direitos previstos na LGPD ou solicitar orientações sobre
+        correção e exclusão de dados vinculados ao MAXX PLAYER:
+      </p>
+      <ol>
+        <li>Envie uma mensagem para o canal oficial <a href="mailto:tvmaxxmove@gmail.com">tvmaxxmove@gmail.com</a> indicando no assunto <code>Privacidade — MAXX PLAYER</code>.</li>
+        <li>Descreva sua solicitação (informação, correção, revogação ou orientação de exclusão) sem enviar senhas, PINs ou tokens privados no e-mail.</li>
+        <li>Como o backup da MAXX Cloud fica armazenado diretamente na pasta privada <code>appDataFolder</code> da sua própria conta Google e os demais dados permanecem localmente no seu TV Box, nossa equipe poderá orientar passo a passo a remoção direta caso deseje eliminar todos os registros sob seu controle.</li>
+      </ol>
+    </section>
+
+    <!-- 13 -->
+    <section id="contato" class="policy-section">
+      <h2><span class="sec-num">13</span> Canal Oficial de Contato</h2>
+      <p>
+        Para qualquer assunto relacionado a privacidade, proteção de dados, segurança ou dúvidas
+        sobre a integração Google da MAXX Cloud, utilize exclusivamente os canais oficiais abaixo:
+      </p>
+      <div class="contact-box">
+        <div class="contact-card">
+          <span>Responsável / Controlador</span>
+          <strong>MAXX STORES WEB</strong>
+        </div>
+        <div class="contact-card">
+          <span>E-mail de Privacidade e Contato</span>
+          <strong><a href="mailto:tvmaxxmove@gmail.com">tvmaxxmove@gmail.com</a></strong>
+        </div>
+        <div class="contact-card">
+          <span>Repositório Oficial</span>
+          <strong><a href="https://github.com/maxxstoresweb/maxxplayer" target="_blank" rel="noopener noreferrer">github.com/maxxstoresweb/maxxplayer</a></strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- 14 -->
+    <section id="atualizacoes" class="policy-section">
+      <h2><span class="sec-num">14</span> Data de Atualização e Procedimento de Alteração</h2>
+      <p>
+        <strong>Data da última atualização:</strong> 20 de dezembro de 2026.
+      </p>
+      <p>
+        Esta Política de Privacidade poderá ser atualizada sempre que houver evolução relevante nas
+        funcionalidades da MAXX Cloud, alteração nos escopos OAuth utilizados ou adequação a
+        exigências legais e regulamentares. Toda revisão será publicada diretamente neste endereço
+        público com a nova data de atualização destacada no topo do documento e histórico registrado
+        no repositório oficial em
+        <a href="https://github.com/maxxstoresweb/maxxplayer" target="_blank" rel="noopener noreferrer">github.com/maxxstoresweb/maxxplayer</a>.
+      </p>
+    </section>
+  </main>
+
+  <footer>
+    <div>
+      <strong>MAXX PLAYER</strong> · Mantido por <strong>MAXX STORES WEB</strong>
+    </div>
+    <div>
+      Contato: <a href="mailto:tvmaxxmove@gmail.com">tvmaxxmove@gmail.com</a> ·
+      <a href="https://github.com/maxxstoresweb/maxxplayer" target="_blank" rel="noopener noreferrer">GitHub Oficial</a>
+    </div>
+  </footer>
+</body>
+</html>
