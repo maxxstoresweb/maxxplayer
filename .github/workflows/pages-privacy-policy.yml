@@ -1,10 +1,12 @@
-name: Publish Privacy Policy to GitHub Pages
+name: Publish MAXX PLAYER Site to GitHub Pages
 
 on:
   push:
     branches: [ master ]
     paths:
+      - 'index.html'
       - 'privacy-policy/**'
+      - 'terms/**'
       - '.github/workflows/pages-privacy-policy.yml'
   workflow_dispatch:
 
@@ -19,7 +21,7 @@ concurrency:
 
 jobs:
   build-and-deploy:
-    name: Deploy Privacy Policy
+    name: Deploy MAXX PLAYER Site
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -32,26 +34,14 @@ jobs:
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5
 
-      - name: Assemble static site (only privacy-policy)
+      - name: Assemble static site (home, privacy-policy, terms)
         run: |
           rm -rf _site
-          mkdir -p _site/privacy-policy
+          mkdir -p _site/privacy-policy _site/terms
+          cp index.html _site/index.html
           cp -R privacy-policy/. _site/privacy-policy/
+          cp -R terms/. _site/terms/
           touch _site/.nojekyll
-          cat <<'EOF' > _site/index.html
-          <!DOCTYPE html>
-          <html lang="pt-BR">
-          <head>
-            <meta charset="UTF-8" />
-            <meta http-equiv="refresh" content="0; url=./privacy-policy/" />
-            <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-            <title>MAXX PLAYER — Política de Privacidade</title>
-          </head>
-          <body style="background:#090A0E;color:#F6F7FB;font-family:sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;">
-            <p>Redirecionando para a <a href="./privacy-policy/" style="color:#FF8C24;">Política de Privacidade do MAXX PLAYER</a>…</p>
-          </body>
-          </html>
-          EOF
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

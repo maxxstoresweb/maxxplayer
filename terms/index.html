@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Termos de Serviço — MAXX PLAYER</title>
+  <meta name="description" content="Termos de Serviço oficiais do aplicativo MAXX PLAYER (Android TV e TV Box · com.mplayer.pro) e da central opcional MAXX Cloud." />
+  <meta name="theme-color" content="#090A0E" />
+  <link rel="icon" type="image/webp" href="../privacy-policy/assets/ic_maxx_player.webp" />
+  <style>
+    :root {
+      --bg: #090A0E;
+      --bg-card: #12141C;
+      --bg-card-2: #171A24;
+      --border: rgba(255, 255, 255, 0.10);
+      --border-accent: rgba(252, 95, 22, 0.42);
+      --text: #F6F7FB;
+      --text-muted: #B6BAC8;
+      --orange: #FC5F16;
+      --orange-bright: #FF8C24;
+      --orange-soft: rgba(252, 95, 22, 0.14);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, Cantarell, "Helvetica Neue", Arial, sans-serif;
+      background:
+        radial-gradient(circle at 12% 0%, rgba(252, 95, 22, 0.14), transparent 40%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.68;
+    }
+    a { color: var(--orange-bright); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 0;
+      background: var(--orange);
+      color: #090A0E;
+      font-weight: 700;
+      padding: 10px 14px;
+      border-radius: 0 0 8px 0;
+      z-index: 100;
+    }
+    .skip-link:focus { left: 0; }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(9, 10, 14, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: var(--text);
+      text-decoration: none;
+    }
+    .brand-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      border: 1px solid var(--border-accent);
+      background: #141112;
+      object-fit: contain;
+      padding: 3px;
+    }
+    .brand-text strong { display: block; font-size: 16px; letter-spacing: 0.6px; line-height: 1.15; }
+    .brand-text span { display: block; font-size: 12px; color: var(--text-muted); }
+    .topbar-links { display: flex; gap: 8px; flex-wrap: wrap; }
+    .pill-link {
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .pill-link:hover { border-color: var(--border-accent); background: var(--orange-soft); text-decoration: none; }
+    .pill-link-primary { background: linear-gradient(90deg, var(--orange), #E04806); border-color: transparent; color: #FFFFFF; }
+    .container { max-width: 1040px; margin: 0 auto; padding: 30px 20px 64px; }
+    .hero {
+      background: linear-gradient(180deg, rgba(23, 26, 36, 0.94), rgba(14, 16, 23, 0.96));
+      border: 1px solid var(--border-accent);
+      border-radius: 22px;
+      padding: 28px;
+    }
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--orange-soft);
+      border: 1px solid var(--border-accent);
+      color: var(--orange-bright);
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+    h1 { margin: 0 0 10px; font-size: clamp(24px, 3.8vw, 36px); line-height: 1.15; }
+    .hero-subtitle { margin: 0; color: var(--text-muted); max-width: 650px; }
+    .hero-banner { width: 220px; max-width: 100%; border-radius: 14px; border: 1px solid var(--border); }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-top: 22px;
+    }
+    .meta-card {
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .meta-card span { display: block; font-size: 11.5px; color: var(--text-muted); margin-bottom: 3px; }
+    .meta-card strong { font-size: 13.5px; color: var(--text); word-break: break-word; }
+    section {
+      margin-top: 20px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px 24px;
+    }
+    section h2 {
+      margin: 0 0 10px;
+      font-size: 19px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .sec-num {
+      display: inline-grid;
+      place-items: center;
+      min-width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--orange-soft);
+      border: 1px solid var(--border-accent);
+      color: var(--orange-bright);
+      font-size: 12px;
+      font-weight: 800;
+    }
+    p { margin: 0 0 10px; color: var(--text-muted); }
+    p:last-child { margin-bottom: 0; }
+    ul { margin: 8px 0 0; padding-left: 20px; color: var(--text-muted); }
+    li { margin-bottom: 6px; }
+    code {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-size: 0.92em;
+      color: #FFD2B8;
+    }
+    footer {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 0 20px 42px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    @media (max-width: 640px) {
+      .hero { padding: 20px 16px; }
+      section { padding: 18px 16px; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#conteudo-principal">Pular para o conteúdo principal</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="../" aria-label="MAXX PLAYER — Página Inicial">
+        <img class="brand-icon" src="../privacy-policy/assets/ic_maxx_player.webp" alt="Logotipo oficial MAXX PLAYER" width="44" height="44" />
+        <div class="brand-text">
+          <strong>MAXX PLAYER</strong>
+          <span>Termos de Serviço Oficiais</span>
+        </div>
+      </a>
+      <nav class="topbar-links" aria-label="Links rápidos">
+        <a class="pill-link" href="../">Início</a>
+        <a class="pill-link" href="../privacy-policy/">Privacidade</a>
+        <a class="pill-link pill-link-primary" href="#contato">Contato</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="conteudo-principal" class="container">
+    <div class="hero">
+      <div class="hero-top">
+        <div>
+          <span class="badge">Documento Oficial · Uso do Aplicativo e Google OAuth</span>
+          <h1>Termos de Serviço — MAXX PLAYER</h1>
+          <p class="hero-subtitle">
+            Estes Termos de Serviço regulam o uso do aplicativo <strong>MAXX PLAYER</strong> para
+            Android TV e TV Box (<code>com.mplayer.pro</code>) e da central opcional de
+            sincronização <strong>MAXX Cloud</strong>.
+          </p>
+        </div>
+        <img class="hero-banner" src="../privacy-policy/assets/ic_maxxplayersbanner.png" alt="Banner oficial MAXX PLAYER" width="220" />
+      </div>
+
+      <div class="meta-grid">
+        <div class="meta-card">
+          <span>Produto</span>
+          <strong>MAXX PLAYER (<code>com.mplayer.pro</code>)</strong>
+        </div>
+        <div class="meta-card">
+          <span>Responsável</span>
+          <strong>MAXX STORES WEB</strong>
+        </div>
+        <div class="meta-card">
+          <span>Contato Oficial</span>
+          <strong><a href="mailto:tvmaxxmove@gmail.com">tvmaxxmove@gmail.com</a></strong>
+        </div>
+        <div class="meta-card">
+          <span>Última Atualização</span>
+          <strong>27 de dezembro de 2026</strong>
+        </div>
+      </div>
+    </div>
+
+    <section id="identificacao">
+      <h2><span class="sec-num">01</span> Identificação do Aplicativo</h2>
+      <p>
+        O <strong>MAXX PLAYER</strong> (pacote Android <code>com.mplayer.pro</code>) é um aplicativo
+        reprodutor de mídia voltado para dispositivos Android TV e TV Box, mantido por
+        <strong>MAXX STORES WEB</strong>. Ao instalar, abrir ou utilizar o aplicativo, o usuário
+        declara estar de acordo com estes Termos e com a
+        <a href="../privacy-policy/">Política de Privacidade</a>.
+      </p>
+    </section>
+
+    <section id="descricao">
+      <h2><span class="sec-num">02</span> Descrição do Serviço</h2>
+      <p>
+        O MAXX PLAYER oferece interface otimizada para controle remoto, gerenciamento de perfis
+        locais, favoritos, histórico/progresso de reprodução, consulta de clima opcional e
+        integração opcional com a <strong>MAXX Cloud</strong> para sincronização de preferências
+        entre dispositivos por meio da conta Google do próprio usuário.
+      </p>
+      <p>
+        O aplicativo atua exclusivamente como reprodutor e organizador de interface; ele não
+        fornece nem hospeda acervos de mídia de terceiros.
+      </p>
+    </section>
+
+    <section id="responsabilidades">
+      <h2><span class="sec-num">03</span> Responsabilidades do Usuário</h2>
+      <ul>
+        <li>Configurar e utilizar apenas fontes, listas ou conteúdos sobre os quais possua autorização legal de acesso.</li>
+        <li>Proteger o acesso ao próprio dispositivo, perfis e conta Google vinculada.</li>
+        <li>Manter o aplicativo atualizado para versões compatíveis com seu dispositivo Android TV ou TV Box.</li>
+        <li>Utilizar corretamente o PIN parental/adulto caso compartilhe o aparelho com crianças.</li>
+      </ul>
+    </section>
+
+    <section id="regras">
+      <h2><span class="sec-num">04</span> Regras de Utilização</h2>
+      <p>Ao usar o MAXX PLAYER, não é permitido:</p>
+      <ul>
+        <li>Utilizar o aplicativo para fins ilícitos ou que violem direitos autorais de terceiros.</li>
+        <li>Tentar explorar falhas, interferir no funcionamento de APIs integradas ou burlar mecanismos de segurança do aplicativo.</li>
+        <li>Compartilhar tokens, credenciais ou dados privados de terceiros sem autorização.</li>
+      </ul>
+    </section>
+
+    <section id="contas-perfis">
+      <h2><span class="sec-num">05</span> Contas e Perfis</h2>
+      <p>
+        Os perfis criados no MAXX PLAYER (incluindo perfis padrão e perfis em <em>Modo Kids</em>)
+        são armazenados localmente no dispositivo e permitem separar favoritos, histórico e
+        preferências de navegação. O usuário pode criar, editar ou excluir perfis diretamente na
+        tela de perfis do aplicativo.
+      </p>
+    </section>
+
+    <section id="maxx-cloud">
+      <h2><span class="sec-num">06</span> MAXX Cloud e Sincronização</h2>
+      <p>
+        O uso da <strong>MAXX Cloud</strong> é opcional. Quando o usuário opta por conectar uma
+        conta Google, o aplicativo gera e sincroniza um arquivo JSON
+        (<code>maxx_cloud_snapshot_v1.json</code>) contendo dados de perfis, favoritos e progresso
+        de reprodução.
+      </p>
+      <p>
+        Credenciais de listas de mídia (IPTV), endereço MAC, PIN parental/adulto e tokens OAuth não
+        são enviados no arquivo de sincronização.
+      </p>
+    </section>
+
+    <section id="google">
+      <h2><span class="sec-num">07</span> Integração com Serviços Google</h2>
+      <p>
+        A autenticação Google utiliza os fluxos oficiais <strong>Google OAuth 2.0</strong> (Google
+        Play Services ou Device Flow por código/QR Code no celular) e o escopo restrito
+        <code>https://www.googleapis.com/auth/drive.file</code>, permitindo acesso apenas aos
+        arquivos criados pelo próprio aplicativo no Google Drive do usuário.
+      </p>
+      <p>
+        O uso desses serviços também está sujeito aos Termos de Serviço e Políticas do Google. O
+        usuário pode desconectar a conta no aplicativo e revogar permissões a qualquer momento em
+        <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">myaccount.google.com/permissions</a>.
+      </p>
+    </section>
+
+    <section id="disponibilidade">
+      <h2><span class="sec-num">08</span> Disponibilidade e Atualizações</h2>
+      <p>
+        O MAXX PLAYER e suas integrações (incluindo serviços de terceiros como Google, metadados e
+        clima) podem receber atualizações, melhorias ou alterações técnicas ao longo do tempo. Não
+        há garantia de disponibilidade ininterrupta de serviços externos ou de compatibilidade com
+        todos os modelos de hardware ou versões antigas do Android.
+      </p>
+    </section>
+
+    <section id="responsabilidade">
+      <h2><span class="sec-num">09</span> Limitações de Responsabilidade</h2>
+      <p>
+        Nos limites permitidos pela legislação aplicável, a <strong>MAXX STORES WEB</strong> não se
+        responsabiliza por conteúdos, transmissões ou serviços fornecidos por terceiros configurados
+        pelo usuário, nem por indisponibilidades causadas por redes locais, operadoras de internet
+        ou APIs externas.
+      </p>
+    </section>
+
+    <section id="propriedade">
+      <h2><span class="sec-num">10</span> Propriedade Intelectual</h2>
+      <p>
+        O nome <strong>MAXX PLAYER</strong>, seu logotipo oficial, interface, organização visual e
+        código-fonte próprio pertencem aos seus respectivos titulares e não podem ser utilizados
+        como marca própria ou redistribuídos de forma indevida sem autorização.
+      </p>
+    </section>
+
+    <section id="contato">
+      <h2><span class="sec-num">11</span> Encerramento, Alterações e Contato</h2>
+      <p>
+        O usuário pode encerrar o uso do aplicativo a qualquer momento desconectando sua conta
+        Google na central MAXX Cloud, revogando o acesso nas configurações do Google e
+        desinstalando o aplicativo. Estes Termos podem ser atualizados conforme a evolução do
+        aplicativo, com a nova data publicada nesta página.
+      </p>
+      <div class="meta-grid">
+        <div class="meta-card">
+          <span>Responsável</span>
+          <strong>MAXX STORES WEB</strong>
+        </div>
+        <div class="meta-card">
+          <span>E-mail Oficial</span>
+          <strong><a href="mailto:tvmaxxmove@gmail.com">tvmaxxmove@gmail.com</a></strong>
+        </div>
+        <div class="meta-card">
+          <span>Repositório Oficial</span>
+          <strong><a href="https://github.com/maxxstoresweb/maxxplayer" target="_blank" rel="noopener noreferrer">github.com/maxxstoresweb/maxxplayer</a></strong>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div>
+      <strong>MAXX PLAYER</strong> · Mantido por <strong>MAXX STORES WEB</strong>
+    </div>
+    <div>
+      <a href="../">Página Inicial</a> ·
+      <a href="../privacy-policy/">Política de Privacidade</a> ·
+      <a href="mailto:tvmaxxmove@gmail.com">tvmaxxmove@gmail.com</a>
+    </div>
+  </footer>
+</body>
+</html>

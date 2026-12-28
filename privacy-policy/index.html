@@ -551,9 +551,10 @@
         </div>
       </a>
       <nav class="topbar-links" aria-label="Links rápidos">
+        <a class="pill-link" href="../">Início</a>
         <a class="pill-link" href="#sumario">Sumário</a>
         <a class="pill-link" href="#google-drive">Google Drive</a>
-        <a class="pill-link" href="#lgpd">Direitos LGPD</a>
+        <a class="pill-link" href="../terms/">Termos</a>
         <a class="pill-link pill-link-primary" href="#contato">Contato</a>
       </nav>
     </div>
@@ -590,7 +591,7 @@
         </div>
         <div class="meta-card">
           <span>Última Atualização</span>
-          <strong>20 de dezembro de 2026</strong>
+          <strong>27 de dezembro de 2026</strong>
         </div>
       </div>
     </div>
@@ -601,7 +602,7 @@
         <li><a href="#identificacao">1. Identificação do Aplicativo e do Responsável</a></li>
         <li><a href="#dados-google">2. Dados Recebidos do Google (OAuth 2.0)</a></li>
         <li><a href="#uso-autenticacao">3. Uso da Autenticação Google</a></li>
-        <li><a href="#google-drive">4. Integração Exclusiva com Google Drive (appDataFolder)</a></li>
+        <li><a href="#google-drive">4. Integração Exclusiva com Google Drive (<code>drive.file</code>)</a></li>
         <li><a href="#dados-app">5. Perfis, Favoritos, Histórico, Progresso e Preferências</a></li>
         <li><a href="#local-vs-nuvem">6. Dados Locais vs. Dados Sincronizados na MAXX Cloud</a></li>
         <li><a href="#nao-sincronizados">7. Dados que NÃO Entram no Backup em Nuvem</a></li>
@@ -644,7 +645,7 @@
         concede consentimento explícito pelo fluxo oficial <strong>Google OAuth 2.0</strong>, o
         aplicativo solicita apenas os escopos mínimos necessários:
         <code>openid</code>, <code>email</code>, <code>profile</code> e
-        <code>https://www.googleapis.com/auth/drive.appdata</code>.
+        <code>https://www.googleapis.com/auth/drive.file</code>.
       </p>
       <p>Com base nessa autorização, o MAXX PLAYER pode receber do Google:</p>
       <ul>
@@ -680,14 +681,15 @@
 
     <!-- 4 -->
     <section id="google-drive" class="policy-section">
-      <h2><span class="sec-num">04</span> Uso Exclusivo do Google Drive (<code>appDataFolder</code>)</h2>
+      <h2><span class="sec-num">04</span> Uso Exclusivo do Google Drive (<code>drive.file</code>)</h2>
       <p>
         A integração com a <strong>Google Drive API</strong> utiliza estritamente o escopo restrito
-        <code>https://www.googleapis.com/auth/drive.appdata</code>.
+        <code>https://www.googleapis.com/auth/drive.file</code>, suportado tanto pelo Google Play
+        Services quanto pelo fluxo Google OAuth 2.0 Device Flow.
       </p>
       <ul>
-        <li>O MAXX PLAYER acessa <strong>unicamente</strong> a pasta oculta e isolada <code>appDataFolder</code> reservada ao próprio aplicativo na conta Google Drive do usuário.</li>
-        <li>Nessa pasta, o aplicativo cria, lê e atualiza exclusivamente o arquivo de sincronização <code>maxx_cloud_snapshot_v1.json</code>.</li>
+        <li>O MAXX PLAYER acessa <strong>unicamente</strong> arquivos criados pelo próprio aplicativo na conta Google Drive do usuário (identificados pela propriedade interna <code>appProperties.maxx_cloud = "snapshot_v1"</code>).</li>
+        <li>Nesse espaço autorizado, o aplicativo cria, lê e atualiza exclusivamente o arquivo de sincronização <code>maxx_cloud_snapshot_v1.json</code>.</li>
         <li>A combinação entre dados locais e remotos segue mesclagem não destrutiva por data de atualização (<code>updatedAtEpochMs</code>), evitando o apagamento automático de registros locais.</li>
       </ul>
       <div class="callout callout-green">
@@ -731,7 +733,7 @@
             <tr>
               <th>Categoria de Dado</th>
               <th>Armazenamento Local</th>
-              <th>Sincronização Google Drive (<code>appDataFolder</code>)</th>
+              <th>Sincronização Google Drive (<code>drive.file</code>)</th>
             </tr>
           </thead>
           <tbody>
@@ -821,7 +823,7 @@
       </p>
       <p>O tráfego de dados com serviços externos limita-se estritamente ao funcionamento real dos recursos utilizados pelo usuário:</p>
       <ul>
-        <li><strong>Google LLC (Google OAuth 2.0 e Google Drive API):</strong> acionado apenas quando o usuário conecta voluntariamente sua conta Google na MAXX Cloud, para autenticação e armazenamento do arquivo <code>maxx_cloud_snapshot_v1.json</code> na pasta privada <code>appDataFolder</code> da própria conta Google do usuário.</li>
+        <li><strong>Google LLC (Google OAuth 2.0 e Google Drive API):</strong> acionado apenas quando o usuário conecta voluntariamente sua conta Google na MAXX Cloud, para autenticação e armazenamento do arquivo <code>maxx_cloud_snapshot_v1.json</code> criado pelo próprio aplicativo (escopo <code>drive.file</code>) na conta Google do usuário.</li>
         <li><strong>Serviços operacionais do reprodutor (fora da integração Google):</strong> durante o uso comum do MAXX PLAYER, o app pode consultar APIs técnicas necessárias às funcionalidades escolhidas — como metadados de catálogo (ex.: TMDB), previsão do tempo para a cidade selecionada pelo usuário, serviços de configuração do ecossistema MAXX e servidores de mídia configurados pelo próprio usuário. <strong>Nenhum dado da sua conta Google ou token OAuth é enviado a esses serviços.</strong></li>
       </ul>
     </section>
@@ -837,7 +839,7 @@
       <ul>
         <li><strong>Desconectar a conta Google no MAXX PLAYER:</strong> na central <em>MAXX Cloud</em> (seção <em>Conta e Conexão</em> ou <em>Conexão Google</em>), o botão <strong>Desconectar</strong> encerra a sessão Google, solicita a revogação do token quando aplicável e apaga a sessão OAuth cifrada do aparelho. Os perfis e o histórico locais no dispositivo são preservados.</li>
         <li><strong>Revogar acesso diretamente na Conta Google:</strong> a qualquer momento, o usuário pode remover a permissão do MAXX PLAYER em <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">https://myaccount.google.com/permissions</a>.</li>
-        <li><strong>Excluir o backup armazenado no Google Drive:</strong> o arquivo <code>maxx_cloud_snapshot_v1.json</code> fica dentro da própria conta Google do usuário e pode ser removido em <em>Google Drive → Configurações → Gerenciar aplicativos → MAXX PLAYER → Excluir dados ocultos do aplicativo</em>.</li>
+        <li><strong>Excluir o backup armazenado no Google Drive:</strong> o arquivo <code>maxx_cloud_snapshot_v1.json</code> fica dentro da própria conta Google do usuário e pode ser removido diretamente no Google Drive ou ao desconectar o aplicativo em <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">myaccount.google.com/permissions</a>.</li>
         <li><strong>Excluir dados locais no dispositivo:</strong> o usuário pode limpar os dados do aplicativo nas configurações do Android TV / TV Box ou desinstalar o MAXX PLAYER.</li>
       </ul>
     </section>
@@ -873,7 +875,7 @@
       <ol>
         <li>Envie uma mensagem para o canal oficial <a href="mailto:tvmaxxmove@gmail.com">tvmaxxmove@gmail.com</a> indicando no assunto <code>Privacidade — MAXX PLAYER</code>.</li>
         <li>Descreva sua solicitação (informação, correção, revogação ou orientação de exclusão) sem enviar senhas, PINs ou tokens privados no e-mail.</li>
-        <li>Como o backup da MAXX Cloud fica armazenado diretamente na pasta privada <code>appDataFolder</code> da sua própria conta Google e os demais dados permanecem localmente no seu TV Box, nossa equipe poderá orientar passo a passo a remoção direta caso deseje eliminar todos os registros sob seu controle.</li>
+        <li>Como o backup da MAXX Cloud fica armazenado diretamente no arquivo criado pelo aplicativo (escopo <code>drive.file</code>) na sua própria conta Google e os demais dados permanecem localmente no seu TV Box, nossa equipe poderá orientar passo a passo a remoção direta caso deseje eliminar todos os registros sob seu controle.</li>
       </ol>
     </section>
 
@@ -904,7 +906,7 @@
     <section id="atualizacoes" class="policy-section">
       <h2><span class="sec-num">14</span> Data de Atualização e Procedimento de Alteração</h2>
       <p>
-        <strong>Data da última atualização:</strong> 20 de dezembro de 2026.
+        <strong>Data da última atualização:</strong> 27 de dezembro de 2026 (alinhamento do escopo real da Google Drive API para <code>drive.file</code> e inclusão de links para a página inicial e os Termos de Serviço).
       </p>
       <p>
         Esta Política de Privacidade poderá ser atualizada sempre que houver evolução relevante nas
@@ -922,6 +924,8 @@
       <strong>MAXX PLAYER</strong> · Mantido por <strong>MAXX STORES WEB</strong>
     </div>
     <div>
+      <a href="../">Página Inicial</a> ·
+      <a href="../terms/">Termos de Serviço</a> ·
       Contato: <a href="mailto:tvmaxxmove@gmail.com">tvmaxxmove@gmail.com</a> ·
       <a href="https://github.com/maxxstoresweb/maxxplayer" target="_blank" rel="noopener noreferrer">GitHub Oficial</a>
     </div>
