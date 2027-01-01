@@ -49,3 +49,12 @@ Este diretório concentra a documentação técnica, especificações, auditoria
 - [Relatórios (.reversa/reports/)](../.reversa/reports/) — Relatórios consolidados de inspeção e entregas
 - [Registro de Bugs (_reversa_bugs/)](../_reversa_bugs/README.md) — Triagem, classificação e rastreabilidade `SPEC ↔ CODE ↔ TEST ↔ BUG`
 - [Sincronização em Tempo Real (scripts/sync_diaries_and_bugs.sh)](../scripts/sync_diaries_and_bugs.sh) — Script para sincronizar diários, memórias e bugs automaticamente para o Git (`--watch`)
+
+## 6. Performance, Otimização e Engenharia Reversa Coordenada (Missão 20270101-114605-605)
+- [Hub Central de Performance e Otimização (performance-otimizacao/README.md)](performance-otimizacao/README.md) — Guia de navegação, propriedade dos 6 agentes REVERSA, fluxo GitHub e Ondas 1A–6
+- [01 — Arqueologia dos 12 Mecanismos](performance-otimizacao/01-arqueologia-12-mecanismos.md) (`reversa-archaeologist`)
+- [02 — Arquitetura C4, Contratos e Matriz de Impacto](performance-otimizacao/02-arquitetura-contratos-e-impacto.md) (`reversa-architect`)
+- [03 — Especificação SDD Formal — Score 95/100](performance-otimizacao/03-sdd-maxx-performance-otimizacao.md) (`reversa-spec-sdd`)
+- [04 — Mapa Documental e Rastreabilidade](performance-otimizacao/04-mapa-documentacao-e-rastreabilidade.md) (`reversa-docs-mapper`)
+- [05 — Índice de Publicação e Governança](performance-otimizacao/05-indice-publicacao-e-governanca.md) (`reversa-docs-publisher`)
+- [06 — Auditoria do Banco Room v20, ERD e MIGRATION_20_21](performance-otimizacao/06-auditoria-banco-de-dados.md) (`reversa-data-master`)
